@@ -1,3 +1,6 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quay Số Ngẫu Nhiên</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
@@ -247,6 +250,11 @@
   .chip.rare { box-shadow: 0 0 0 2px #2f80ed; }
   .dsum { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { .ball.spin, .ball.locked { animation: none; } }
+
+  /* Chế độ nhẹ cho máy yếu (Raspberry Pi): bỏ hiệu ứng động, bóng đổ, chuyển cảnh để chạy mượt hơn. */
+  .lite *, .lite *::before, .lite *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; filter: none !important; backdrop-filter: none !important; scroll-behavior: auto !important; }
+  .lite :focus-visible { outline: 2px solid #2f80ed; outline-offset: 2px; }
+  .lite .stage, .lite .btn-main { background-image: none !important; }
 </style>
 
 <div class="app">
@@ -516,6 +524,17 @@
   </footer>
 </div>
 
+<script>
+(function () {
+  /* Tự bật chế độ nhẹ trên Raspberry Pi / máy ARM. Thêm #lite vào địa chỉ để ép bật, #full để ép tắt. */
+  try {
+    var ua = navigator.userAgent || '', h = location.hash || '';
+    var lite = /armv\d|aarch64|CrOS/.test(ua) || /lite/.test(h);
+    if (/full/.test(h)) lite = false;
+    if (lite) document.documentElement.classList.add('lite');
+  } catch (e) {}
+})();
+</script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
