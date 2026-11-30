@@ -1,0 +1,2091 @@
+<title>Quay Số Ngẫu Nhiên</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+  /* Bố cục: hai tab (Quay số, Thống kê). Thẻ gọn, bộ lọc và ghi chú nằm trong mục gập.
+     Bóng đỏ = số chính, vàng = bonus, xanh = số riêng (Grand Number). */
+  :root {
+    --bg: #f2f4f8; --surface: #ffffff; --fg: #151a23; --muted: #5b6575; --line: #d8dde6;
+    --accent: #d6342a; --ball-hi: #ff8f7f; --accent-fg: #ffffff;
+    --bonus: #d68a00; --bonus-hi: #ffd36b; --bonus-fg: #2a1c00;
+    --extra: #1f5fd1; --extra-hi: #7fb0ff;
+    --soft: #e9edf4; --shadow: rgba(60, 20, 15, .55); --warn: #a4570a;
+    --font-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-num: "Space Grotesk", "Be Vietnam Pro", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1218; --surface: #171c25; --fg: #eef1f6; --muted: #9aa4b4; --line: #2a313d;
+      --accent: #ff5846; --ball-hi: #ffa798; --accent-fg: #1a0705;
+      --bonus: #f0b429; --bonus-hi: #ffe08a; --extra: #4d8dff; --extra-hi: #9cc2ff;
+      --soft: #202733; --shadow: rgba(0, 0, 0, .8); --warn: #f0b05c;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1218; --surface: #171c25; --fg: #eef1f6; --muted: #9aa4b4; --line: #2a313d;
+    --accent: #ff5846; --ball-hi: #ffa798; --accent-fg: #1a0705;
+    --bonus: #f0b429; --bonus-hi: #ffe08a; --extra: #4d8dff; --extra-hi: #9cc2ff;
+    --soft: #202733; --shadow: rgba(0, 0, 0, .8); --warn: #f0b05c;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: var(--font-body); font-size: 14px; line-height: 1.45;
+    padding-block: 16px 28px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .app { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  h1 { font-family: var(--font-num); font-size: 22px; line-height: 1.2; margin: 0; letter-spacing: -.01em; }
+  .tabs { display: flex; gap: 4px; background: var(--soft); border-radius: 10px; padding: 3px; }
+  .tabs button { border: 0; background: transparent; color: var(--muted); font-weight: 600; padding: 6px 16px; border-radius: 8px; }
+  .tabs button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .roll { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; grid-template-areas: "stage" "seed" "kp" "settings" "history"; row-gap: 12px; }
+  .stage { grid-area: stage; } .seedcard { grid-area: seed; } #kp-card { grid-area: kp; } .settings { grid-area: settings; } .history { grid-area: history; }
+  .roll > [hidden] { display: none; }
+  @media (min-width: 860px) {
+    .roll { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "stage settings" "seed settings" "kp settings" "history settings"; align-items: start; }
+  }
+  .stats-view { display: flex; flex-direction: column; gap: 12px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; align-items: start; }
+
+  .balls { --ball: clamp(46px, 11.5vw, 62px); display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: var(--ball); }
+  .ball {
+    width: var(--ball); height: var(--ball); border-radius: 50%; display: grid; place-items: center;
+    font-family: var(--font-num); font-weight: 700; font-size: calc(var(--ball) * .4); line-height: 1;
+    font-variant-numeric: tabular-nums; color: #fff;
+    background: radial-gradient(circle at 32% 26%, var(--ball-hi), var(--accent) 64%);
+    box-shadow: 0 6px 10px -7px var(--shadow), inset 0 -5px 8px rgba(0, 0, 0, .2);
+  }
+  .ball.long { font-size: calc(var(--ball) * .3); }
+  .ball.bonus { background: radial-gradient(circle at 32% 26%, var(--bonus-hi), var(--bonus) 64%); color: var(--bonus-fg); margin-left: 6px; }
+  .ball.extra { background: radial-gradient(circle at 32% 26%, var(--extra-hi), var(--extra) 64%); margin-left: 6px; }
+  .ball.empty { background: transparent; border: 2px dashed var(--line); color: var(--muted); box-shadow: none; font-weight: 500; }
+  .ball.empty.bonus { border-color: var(--bonus); color: var(--bonus); }
+  .ball.empty.extra { border-color: var(--extra); color: var(--extra); }
+  .ball.spin { animation: wob .12s linear infinite alternate; }
+  .ball.locked { animation: pop .3s ease-out; }
+  @keyframes wob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
+  @keyframes pop { 0% { transform: scale(.82); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+
+  .actions { display: flex; gap: 8px; }
+  button { font: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn-main { flex: 1 1 auto; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 10px; padding: 12px 18px; font-weight: 600; font-size: 16px; }
+  .btn-main:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-sub { background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; font-weight: 500; }
+  .btn-sub:disabled { opacity: .45; cursor: not-allowed; }
+  .actions .btn-sub { padding: 12px 14px; }
+  .link-btn { background: none; border: 0; color: var(--muted); text-decoration: underline; padding: 0; font-size: 12px; }
+
+  .info { margin: 0; font-size: 13px; color: var(--muted); text-align: center; min-height: 1.4em; }
+  .info.warn { color: var(--warn); }
+  .info strong { color: var(--fg); font-variant-numeric: tabular-nums; }
+  .hint { color: var(--muted); font-size: 12px; margin: 0; }
+  .lbl { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .empty-note { color: var(--muted); font-size: 13px; margin: 0; }
+
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0; font-weight: 600; }
+  .history-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .history ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .history ol { max-height: 15.5em; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+  .history li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 6px; }
+  .when { color: var(--muted); font-size: 12px; min-width: 4.2em; font-variant-numeric: tabular-nums; }
+  .chip { font-family: var(--font-num); font-weight: 700; font-variant-numeric: tabular-nums; background: var(--soft); border-radius: 999px; padding: 1px 8px; font-size: 13px; }
+  .chip.bonus { background: var(--bonus); color: var(--bonus-fg); }
+  .chip.extra { background: var(--extra); color: #fff; }
+
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field > span { font-size: 12px; color: var(--muted); }
+  .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .inline { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  input[type="number"], input[type="text"], input[type="date"], select {
+    width: 100%; min-width: 0; font: inherit; color: var(--fg); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-variant-numeric: tabular-nums;
+  }
+  .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+  .seg button { flex: 1 1 0; min-width: 40px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button { background: var(--soft); color: var(--fg); border: 0; border-radius: 999px; padding: 5px 11px; font-size: 13px; }
+  .check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  details.sub { border-top: 1px solid var(--line); padding-top: 10px; }
+  details.sub > summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+  details.sub[open] > summary { margin-bottom: 10px; }
+  .sub-body { display: flex; flex-direction: column; gap: 10px; }
+  details.card { gap: 0; }
+  details.card > summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+  details.card[open] > summary { margin-bottom: 10px; }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bar select { flex: 1 1 170px; width: auto; }
+  .bar .seg { flex: 0 1 auto; }
+  .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .metric { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+  .metric b { display: block; font-family: var(--font-num); font-size: 18px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .metric span { font-size: 11px; color: var(--muted); }
+  .rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .rank { max-height: 12.5em; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+  .rk { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, auto); gap: 8px; align-items: center; }
+  .rk .chip { text-align: center; }
+  .bar-i { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+  .bar-i i { display: block; height: 100%; border-radius: 4px; background: var(--accent); width: var(--w); }
+  .rk-v { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+  .heat { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 3px; }
+  .cell { aspect-ratio: 1; display: grid; place-items: center; border-radius: 5px; font-family: var(--font-num); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--fg); background: color-mix(in srgb, var(--accent) calc(var(--p) * 80%), var(--soft)); }
+  .cell.hot { color: var(--accent-fg); }
+  .cell.zero { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+
+  .tlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 11em; overflow-y: auto; overscroll-behavior: contain; }
+  .tlist li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
+  .tlist .when { min-width: 3em; }
+  .tk { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .tk-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .tk-h .lbl { margin-right: 4px; }
+  .ck-in { width: 100%; min-height: 4.5em; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; font-variant-numeric: tabular-nums; }
+  .prefs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; padding-top: 4px; }
+  .prefs .link-btn { font-size: 12px; }
+  .upd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .upd .btn-sub { padding: 6px 12px; }
+  .search-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .search-row input { flex: 1 1 180px; }
+  .search-row .seg { flex: 1 1 230px; }
+  .lookup { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px; }
+  .lk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--soft); border-radius: 8px; padding: 6px 10px; min-width: 0; }
+  .lk b { display: block; font-size: 13px; font-weight: 600; }
+  .lk div span { font-size: 12px; color: var(--muted); }
+  .tag { font-style: normal; font-size: 11px; font-weight: 600; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; background: var(--surface); margin-left: auto; }
+  .found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .fd { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; border-top: 1px solid var(--line); padding-top: 6px; }
+  .fd .when { min-width: 5em; }
+  .ses { display: block; font-style: normal; font-size: 11px; }
+  .fd-balls { display: flex; flex-wrap: wrap; gap: 4px; }
+  .fd .link-btn { margin-left: auto; }
+  .chip.hit { box-shadow: 0 0 0 2px var(--accent); }
+  .chip:not(.bonus):not(.extra).hit { background: var(--accent); color: var(--accent-fg); }
+  .note-body { display: flex; flex-direction: column; gap: 8px; }
+  .addreal-body { display: flex; flex-direction: column; gap: 10px; }
+
+  .prob-view { display: flex; flex-direction: column; gap: 14px; }
+  #pg-body { display: flex; flex-direction: column; gap: 14px; }
+  .pg-row { display: grid; grid-template-columns: minmax(5.2em, 9.5em) minmax(0, 1fr) 11em; align-items: center; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pg-bar { position: relative; height: 8px; border-radius: 4px; background: var(--soft); }
+  .pg-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); width: var(--w); }
+  .pg-bar s { position: absolute; top: -3px; left: var(--t); width: 2px; height: 14px; background: var(--fg); text-decoration: none; }
+  .pg-row span:last-child { color: var(--muted); font-size: 12px; text-align: right; }
+  .pg-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pg-tbl th, .pg-tbl td { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); }
+  .pg-tbl th { color: var(--muted); font-weight: 600; font-size: 12px; border-top: 0; }
+  .pg-tbl-wrap { overflow-x: auto; }
+  .pg-ok { color: var(--ok, #1f8a4c); font-weight: 600; } .pg-warn { color: var(--wn, #b26a00); font-weight: 600; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ok: #5fd08a; --wn: #f0b05c; } }
+  :root[data-theme="dark"] { --ok: #5fd08a; --wn: #f0b05c; }
+  .pg-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+  .pg-p { margin: 0; font-size: 13.5px; }
+  .pg-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  @media (max-width: 520px) { .pg-row { grid-template-columns: 4.4em minmax(0, 1fr); } .pg-row span:last-child { grid-column: 1 / -1; text-align: left; } }
+  .sumline { margin: 0; text-align: center; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sumline b { color: var(--fg); font-size: 16px; }
+  .seedcard { display: flex; flex-direction: column; gap: 10px; }
+  .sd-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .sd-role { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sd-role b { font-family: var(--font-num); font-size: 22px; color: var(--fg); }
+  .sd-role em { font-style: normal; font-weight: 600; color: var(--fg); font-size: 12px; }
+  .sd-grp { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  .sd-grp summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+  .sd-grp .sd-list { margin-top: 6px; }
+  .sd-grp .hint { margin: 6px 0 0; }
+  .sd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .sd-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+  .sd-list .chip.seed { box-shadow: 0 0 0 2px #2f80ed; }
+  .sd-list .dsum { flex-basis: 100%; }
+  /* ---- Bản chỉnh gọn & bắt mắt ---- */
+  h1 { display: flex; align-items: center; gap: 9px; font-size: 21px; }
+  h1::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #ff9b8f, #d9372b 62%); box-shadow: 0 2px 6px rgba(217, 55, 43, .45); flex: none; }
+  .card { border-radius: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 6px 18px -12px rgba(0, 0, 0, .25); }
+  .stage { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface) 55%); gap: 10px; }
+  .btn-main { border-radius: 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #fff), var(--accent)); box-shadow: 0 5px 14px -4px color-mix(in srgb, var(--accent) 55%, transparent); transition: transform .08s, box-shadow .15s; }
+  .btn-main:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 2px 6px -3px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .btn-sub { border-radius: 12px; }
+  .tabs { border-radius: 12px; } .tabs button { transition: background .15s, color .15s; }
+  .presets button { transition: background .15s, color .15s; }
+  .presets button.on { background: var(--fg); color: var(--bg); font-weight: 600; }
+  #count { flex-wrap: nowrap; } #count button { min-width: 0; padding: 6px 0; }
+  .sumline { font-size: 13px; } .sumline b { font-size: 15px; }
+  .rareline { font-size: 12.5px; }
+  details.rr-box > summary { cursor: pointer; font-size: 13px; color: var(--fg); list-style: none; display: block; text-align: center; padding: 4px 0; }
+  details.rr-box > summary span { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+  details.rr-box > summary::-webkit-details-marker { display: none; }
+  details.rr-box > summary b::after { content: " ▾"; color: var(--muted); font-size: 11px; }
+  details.rr-box[open] > summary b::after { content: " ▴"; }
+  .lbl { letter-spacing: .06em; }
+  .history h2, .history .lbl { letter-spacing: .08em; }
+  .rareline { margin: 0; text-align: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rr { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; text-align: left; }
+  .rr-row { display: grid; grid-template-columns: 2em auto minmax(0, 1fr); align-items: center; gap: 8px; }
+  .rr-n { font-family: var(--font-num); font-size: 15px; text-align: center; color: var(--fg); }
+  .rr-cells { display: inline-flex; gap: 3px; }
+  .rr-cells i { width: 12px; height: 12px; border-radius: 3px; background: var(--soft); border: 1px solid var(--line); }
+  .rr-cells i.on { background: #2f80ed; border-color: #2f80ed; }
+  .rr-t { font-size: 12px; color: var(--muted); }
+  .rr .hint { text-align: center; }
+  .rr .pg-tbl td { white-space: nowrap; } .rr-c { color: var(--muted); font-size: 12px; }
+  .rr .chip { padding: 1px 6px; font-size: 12px; }
+  @media (max-width: 420px) { .rr-row { grid-template-columns: 2em auto; } .rr-t { grid-column: 1 / -1; padding-left: 2em; } }
+  .rareline b { color: var(--fg); }
+  .ball.rare { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #2f80ed; }
+  .chip.rare { box-shadow: 0 0 0 2px #2f80ed; }
+  .dsum { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .ball.spin, .ball.locked { animation: none; } }
+</style>
+
+<div class="app">
+  <header>
+    <h1>Quay số ngẫu nhiên</h1>
+    <div class="tabs" id="tabs" role="group" aria-label="Chế độ xem">
+      <button type="button" data-v="roll" aria-pressed="true">Quay số</button>
+      <button type="button" data-v="stats" aria-pressed="false">Thống kê</button>
+      <button type="button" data-v="prob" aria-pressed="false">Phân tích</button>
+    </div>
+  </header>
+
+  <main class="roll" id="view-roll">
+    <section class="card stage" aria-label="Kết quả">
+      <div class="balls" id="balls"></div>
+      <p class="sumline" id="sumline" hidden></p>
+      <p class="rareline" id="rareline" hidden></p>
+      <p class="info" id="info"></p>
+      <div class="actions">
+        <button class="btn-main" id="roll" type="button">Quay số</button>
+        <button class="btn-sub" id="copy" type="button" disabled>Sao chép</button>
+        <button class="btn-sub" id="chk-last" type="button" disabled>Kiểm tra</button>
+      </div>
+      <ol class="tlist" id="tlist" hidden></ol>
+      <div class="sr" id="sr" aria-live="polite"></div>
+    </section>
+
+    <section class="card seedcard" id="seed-card" aria-label="Dãy từ 3 số gốc" hidden>
+      <div class="bar"><span class="lbl">Dãy từ 3 số gốc</span></div>
+      <p class="hint" id="seed-hint"></p>
+      <label class="field"><span>Dãy tự chọn (không bắt buộc, thêm vào nhóm số)</span><input id="seed-custom" type="text" inputmode="numeric" autocomplete="off" placeholder="ví dụ 7 14 21 28 35 42"></label>
+      <div id="seed-out"></div>
+      <div class="actions">
+        <button class="btn-main" id="seed-go" type="button">Tìm lại dãy</button>
+        <button class="btn-sub" id="seed-copy" type="button">Sao chép</button>
+      </div>
+    </section>
+
+    <section class="card seedcard" id="kp-card" aria-label="Phân tích Keno và Pick" hidden>
+      <div class="bar"><span class="lbl">Phân tích Keno / Pick</span></div>
+      <p class="hint" id="kp-hint"></p>
+      <label class="field"><span>Dãy tự chọn (không bắt buộc, thêm vào nhóm số)</span><input id="kp-custom" type="text" inputmode="numeric" autocomplete="off" placeholder="ví dụ 7 14 21 28 35 42"></label>
+      <div id="kp-out"></div>
+      <div class="actions">
+        <button class="btn-main" id="kp-go" type="button">Tìm lại dãy</button>
+        <button class="btn-sub" id="kp-copy" type="button">Sao chép</button>
+      </div>
+    </section>
+
+    <section class="card settings" aria-label="Thiết lập">
+      <div class="presets" id="presets">
+        <button type="button" data-min="1" data-max="52" data-n="7" data-bonus="1">Lotto Max</button>
+        <button type="button" data-min="1" data-max="49" data-n="6" data-bonus="1">Lotto 6/49</button>
+        <button type="button" data-min="1" data-max="49" data-n="6" data-bonus="1">Ontario 49</button>
+        <button type="button" data-min="1" data-max="49" data-n="5" data-xmin="1" data-xmax="7">Daily Grand</button>
+        <button type="button" data-min="1" data-max="45" data-n="6" data-bonus="1">Lottario</button>
+        <button type="button" data-min="1" data-max="70" data-n="10">Daily Keno</button>
+        <button type="button" data-min="0" data-max="9" data-n="3" data-dup="1" data-sort="0">Pick 3</button>
+        <button type="button" data-min="0" data-max="9" data-n="4" data-dup="1" data-sort="0">Pick 4</button>
+        <button type="button" data-min="1" data-max="100" data-n="1">1 đến 100</button>
+      </div>
+      <div class="row2">
+        <label class="field"><span>Từ số</span><input id="min" type="number" inputmode="numeric" step="1" value="1"></label>
+        <label class="field"><span>Đến số</span><input id="max" type="number" inputmode="numeric" step="1" value="49"></label>
+      </div>
+      <div class="field"><span id="count-lbl">Số lượng cần quay</span>
+        <div class="seg" id="count" role="group" aria-labelledby="count-lbl"></div>
+      </div>
+      <div class="field"><span id="tix-lbl">Số vé quay một lần</span>
+        <div class="seg" id="tix" role="group" aria-labelledby="tix-lbl">
+          <button type="button" data-v="1" aria-pressed="true">1</button>
+          <button type="button" data-v="3" aria-pressed="false">3</button>
+          <button type="button" data-v="5" aria-pressed="false">5</button>
+          <button type="button" data-v="10" aria-pressed="false">10</button>
+        </div>
+      </div>
+      <div class="inline">
+        <label class="check"><input type="checkbox" id="bonus" checked> Số bonus</label>
+        <label class="check"><input type="checkbox" id="extra"> Số riêng</label>
+        <label class="check"><input type="checkbox" id="dup"> Cho trùng số</label>
+        <label class="check"><input type="checkbox" id="sort" checked> Sắp xếp</label>
+      </div>
+      <div class="row2" id="extra-range" hidden>
+        <label class="field"><span>Số riêng từ</span><input id="xmin" type="number" inputmode="numeric" step="1" value="1"></label>
+        <label class="field"><span>Số riêng đến</span><input id="xmax" type="number" inputmode="numeric" step="1" value="7"></label>
+      </div>
+      <details class="sub">
+        <summary>Bộ lọc nâng cao</summary>
+        <div class="sub-body">
+          <div class="field"><span id="par-lbl">Chẵn lẻ</span>
+            <div class="seg" id="parity" role="group" aria-labelledby="par-lbl">
+              <button type="button" data-v="all" aria-pressed="true">Tất cả</button>
+              <button type="button" data-v="even" aria-pressed="false">Chẵn</button>
+              <button type="button" data-v="odd" aria-pressed="false">Lẻ</button>
+            </div>
+          </div>
+          <div class="row2">
+            <label class="field"><span>Chia hết cho</span><input id="mult" type="number" inputmode="numeric" min="1" step="1" placeholder="5"></label>
+            <label class="field"><span>Số bắt buộc có</span><input id="must" type="text" inputmode="numeric" autocomplete="off" placeholder="7, 21"></label>
+            <label class="field"><span>Loại trừ số</span><input id="excl" type="text" autocomplete="off" placeholder="4, 13, 20-25"></label>
+            <label class="field"><span>Chỉ lấy số chứa chữ số</span><input id="has" type="text" inputmode="numeric" autocomplete="off" placeholder="7 hoặc 68"></label>
+            <label class="field"><span>Bỏ số chứa chữ số</span><input id="hasnot" type="text" inputmode="numeric" autocomplete="off" placeholder="4"></label>
+          </div>
+          <div class="row2">
+            <label class="field"><span>Tổng các số từ</span><input id="sum-min" type="number" inputmode="numeric" step="1" placeholder="120"></label>
+            <label class="field"><span>Tổng các số đến</span><input id="sum-max" type="number" inputmode="numeric" step="1" placeholder="200"></label>
+          </div>
+          <label class="field"><span>Tổng sát trung bình thật (chênh tối đa ±)</span><input id="sum-dev" type="number" inputmode="numeric" min="1" step="1" placeholder="20"></label>
+          <p class="hint">Chỉ dùng khi chọn mẫu nhanh có kết quả thật (trừ Daily Keno): giữ tổng các số trong khoảng trung bình thật ± giá trị này.</p>
+          <label class="field"><span>Lọc theo kết quả đã ra của</span>
+            <select id="sf-game"><option value="">Tắt</option><option>Lotto Max</option><option>Lotto 6/49</option><option>Ontario 49</option><option>Daily Grand</option><option>Lottario</option><option>Daily Keno</option><option>Pick 3</option><option>Pick 4</option></select>
+          </label>
+          <div class="row2" id="sf-opts" hidden>
+            <label class="field"><span>Chỉ lấy N số lâu chưa ra nhất</span><input id="sf-over" type="number" inputmode="numeric" min="1" step="1" placeholder="15"></label>
+            <label class="check"><input type="checkbox" id="sf-last"> Loại số của kỳ gần nhất</label>
+          </div>
+          <p class="hint">Tổng tính trên các số chính của mỗi vé. Lọc theo kết quả đã ra dựa vào dữ liệu thật của loại xổ số đã chọn. Đây chỉ là cách thu hẹp dãy số, không làm tăng cơ hội trúng.</p>
+          <p class="hint">Số bắt buộc luôn có mặt trong lần quay, chiếm một chỗ trong số lượng cần quay và không chịu các bộ lọc khác. Loại trừ dùng dấu phẩy hoặc khoảng trắng, gạch nối cho một đoạn (20-25). Nhiều chữ số thì số chỉ cần chứa một trong các chữ số.</p>
+        </div>
+      </details>
+      <details class="sub">
+        <summary>Luật các mẫu</summary>
+        <div class="sub-body">
+          <p class="hint">Lotto Max: 7 số từ 1–52 (từ 14/4/2026) và 1 bonus. Lotto 6/49 và Ontario 49: 6 số từ 1–49 và 1 bonus. Lottario: 6 số từ 1–45 và 1 bonus. Daily Grand: 5 số từ 1–49 và 1 Grand Number từ 1–7.</p>
+          <p class="hint">Daily Keno: OLG rút 20 số từ 1–70, người chơi chọn 2 đến 10 số. Pick 3 và Pick 4: rút 3 hoặc 4 chữ số từ 0–9, được trùng chữ số và thứ tự có ý nghĩa. Cả ba loại rút hai lần mỗi ngày, không có số bonus.</p>
+          <p class="hint" id="bonus-hint">Bonus lấy từ cùng dãy số và khác các số đã quay (khi không cho trùng).</p>
+          <p class="hint" id="extra-hint" hidden>Số riêng là bóng xanh, lấy trong dãy riêng và không chịu các bộ lọc.</p>
+        </div>
+      </details>
+    </section>
+
+    <section class="card history" aria-label="Lịch sử">
+      <div class="history-head">
+        <h2>Lịch sử quay</h2>
+        <button class="link-btn" id="clear" type="button" hidden>Xóa lịch sử</button>
+      </div>
+      <p class="empty-note" id="hist-empty">Chưa có lượt quay nào.</p>
+      <ol id="hist"></ol>
+    </section>
+  </main>
+
+  <main class="prob-view" id="view-prob" hidden>
+    <section class="card" aria-label="Phân tích xác suất">
+      <div class="bar">
+        <span class="lbl">Phân tích xác suất từ kết quả thật</span>
+        <select id="pg-game" aria-label="Game phân tích"></select>
+      </div>
+      <p class="hint">Mọi kết quả dưới đây tính trực tiếp từ các kỳ đã quay trong ứng dụng, so với mức ngẫu nhiên thuần túy.</p>
+    </section>
+    <div id="pg-body"></div>
+  </main>
+
+  <main class="stats-view" id="view-stats" hidden>
+    <section class="card" aria-label="Bộ chọn thống kê">
+      <div class="bar">
+        <div class="seg" id="st-src" role="group" aria-label="Nguồn dữ liệu">
+          <button type="button" data-v="real" aria-pressed="true">Kết quả thật</button>
+          <button type="button" data-v="mine" aria-pressed="false">Lượt quay của tôi</button>
+        </div>
+        <select id="st-game" aria-label="Mẫu quay" disabled></select>
+      </div>
+      <div class="seg" id="st-range" role="group" aria-label="Khoảng thời gian">
+        <button type="button" data-v="today" aria-pressed="false">Hôm nay</button>
+        <button type="button" data-v="7d" aria-pressed="false">7 ngày</button>
+        <button type="button" data-v="30d" aria-pressed="false">30 ngày</button>
+        <button type="button" data-v="all" aria-pressed="true">Tất cả</button>
+        <button type="button" data-v="custom" aria-pressed="false">Chọn ngày</button>
+      </div>
+      <div class="row2" id="st-dates" hidden>
+        <label class="field"><span>Từ ngày</span><input type="date" id="st-from"></label>
+        <label class="field"><span>Đến ngày</span><input type="date" id="st-to"></label>
+      </div>
+      <div class="inline">
+        <label class="check"><input type="checkbox" id="st-bonus"> Tính cả số bonus</label>
+        <label class="check" id="st-grand-wrap" hidden><input type="checkbox" id="st-grand"> Xem Grand Number (1–7)</label>
+      </div>
+      <div class="upd">
+        <button class="btn-sub" id="up-btn" type="button">Cập nhật kỳ mới</button>
+        <span class="hint" id="up-msg" role="status"></span>
+      </div>
+    </section>
+
+    <details class="card" id="check">
+      <summary>Kiểm tra vé</summary>
+      <div class="addreal-body">
+        <label class="field"><span>Loại xổ số</span>
+          <select id="ck-game"><option>Lotto Max</option><option>Lotto 6/49</option><option>Ontario 49</option><option>Daily Grand</option><option>Lottario</option><option>Daily Keno</option><option>Pick 3</option><option>Pick 4</option></select>
+        </label>
+        <label class="field"><span>Mỗi dòng một vé (số chính, rồi bonus hoặc Grand Number nếu có)</span>
+          <textarea class="ck-in" id="ck-nums" inputmode="numeric" placeholder="3 4 10 24 32 46 52&#10;1 8 15 23 30 41 49"></textarea>
+        </label>
+        <div class="actions"><button class="btn-sub" id="ck-run" type="button">Đối chiếu với các kỳ đã ra</button></div>
+        <p class="hint" id="ck-msg" role="status"></p>
+        <div id="ck-out"></div>
+      </div>
+    </details>
+
+    <p class="empty-note" id="st-empty">Chưa có dữ liệu.</p>
+
+    <div class="stats-view" id="st-body" hidden>
+      <div class="metrics" id="st-metrics"></div>
+      <div class="cols">
+        <section class="card" aria-label="Xếp hạng">
+          <div class="seg" id="st-view" role="group" aria-label="Kiểu xếp hạng">
+            <button type="button" data-v="most" aria-pressed="true">Nhiều nhất</button>
+            <button type="button" data-v="least" aria-pressed="false">Ít nhất</button>
+            <button type="button" data-v="overdue" aria-pressed="false">Lâu chưa ra</button>
+          </div>
+          <ol class="rank" id="st-rank"></ol>
+          <p class="hint" id="st-rknote"></p>
+        </section>
+        <section class="card" id="st-gridwrap" aria-label="Bản đồ các số">
+          <span class="lbl">Bản đồ các số · đậm là ra nhiều, viền đứt là chưa ra</span>
+          <div class="heat" id="st-heat"></div>
+        </section>
+      </div>
+
+      <section class="card" aria-label="Tra cứu">
+        <span class="lbl">Tra cứu kết quả đã ra</span>
+        <div class="search-row">
+          <input id="q" type="text" inputmode="numeric" autocomplete="off" placeholder="Nhập số cần tìm, ví dụ 7 21 33" aria-label="Số cần tìm">
+          <div class="seg" id="q-mode" role="group" aria-label="Cách khớp">
+            <button type="button" data-v="all" aria-pressed="true">Có đủ các số</button>
+            <button type="button" data-v="any" aria-pressed="false">Có một trong các số</button>
+          </div>
+        </div>
+        <div class="lookup" id="q-lookup"></div>
+        <p class="hint" id="q-count"></p>
+        <ol class="found" id="q-list"></ol>
+        <button class="btn-sub" id="q-more" type="button" hidden>Xem thêm</button>
+      </section>
+    </div>
+
+    <details class="card addreal" id="addreal">
+      <summary>Thêm kết quả kỳ mới</summary>
+      <div class="addreal-body">
+        <div class="row2">
+          <label class="field"><span>Loại xổ số</span>
+            <select id="ar-game"><option>Lotto Max</option><option>Lotto 6/49</option><option>Ontario 49</option><option>Daily Grand</option><option>Lottario</option><option>Daily Keno</option><option>Pick 3</option><option>Pick 4</option></select>
+          </label>
+          <label class="field"><span>Ngày quay</span><input type="date" id="ar-date"></label>
+        </div>
+        <label class="field" id="ar-sess-wrap" hidden><span>Buổi quay</span>
+          <select id="ar-sess"><option value="mid">Buổi trưa (midday)</option><option value="eve">Buổi tối (evening)</option></select>
+        </label>
+        <label class="field"><span>Các số: số chính rồi bonus (Daily Grand là Grand Number)</span><input type="text" id="ar-nums" inputmode="numeric" autocomplete="off" placeholder="3 4 10 24 32 46 52 7"></label>
+        <label class="field"><span>Nguồn cập nhật tự động (tùy chọn): địa chỉ file văn bản kết quả</span><input type="text" id="up-url" autocomplete="off" placeholder="https://.../draws.txt"></label>
+        <div class="actions"><button class="btn-sub" id="ar-save" type="button">Lưu kết quả</button></div>
+        <p class="info" id="ar-msg" role="status"></p>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary>Ghi chú về dữ liệu</summary>
+      <div class="note-body">
+        <p class="hint" id="src-note"></p>
+        <p class="hint" id="store-note"></p>
+        <p class="hint" id="q-hint">Nhãn nhiều nhất và ít nhất so trong các số đã ra ở khoảng thời gian và mẫu quay đang chọn.</p>
+        <p class="hint">Mỗi lượt quay đều ngẫu nhiên và độc lập, nên số ra nhiều hay ít chỉ là chênh lệch ngẫu nhiên và không giúp đoán lượt sau.</p>
+      </div>
+    </details>
+  </main>
+  <footer class="prefs">
+    <button class="link-btn" id="theme-btn" type="button">Giao diện: tự động</button>
+    <button class="link-btn" id="lang-btn" type="button">English</button>
+    <button class="link-btn" id="snd-btn" type="button">Âm thanh: tắt</button>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var MAX_SPAN = 1000000;
+  var state = { count: 6, parity: 'all', rolling: false, last: [], lastBonus: null, lastExtra: null, history: [], pool: [], preset: null, rollMeta: null, must: [], nt: 1, tk: [], pending: [] };
+  var IDENT = ['min', 'max', 'bonus', 'extra', 'xmin', 'xmax'];
+
+  /* Kết quả xổ số thật năm 2026: [loại, ngày, số chính, bonus hoặc Grand Number, số lớn nhất].
+     Nguồn ca.lottonumbers.com, các kỳ gần nhất đối chiếu với lottery.ca, WCLC và OLG. Đến hết ngày 21/11/2026. */
+  var REAL = [["Lotto Max","2026-11-20",[6,8,20,33,40,44,47],41,52],["Lotto 6/49","2026-11-21",[9,11,20,23,38,39],47,49],["Ontario 49","2026-11-21",[6,14,22,26,27,45],48,49],["Lottario","2026-11-21",[9,18,20,27,28,44],23,45],["Lotto Max","2026-11-17",[3,4,10,24,32,46,52],7,52],["Lotto Max","2026-11-13",[4,9,15,25,27,44,47],29,52],["Lotto Max","2026-11-10",[3,11,31,37,44,47,50],17,52],["Lotto Max","2026-11-06",[10,23,32,43,46,48,51],30,52],["Lotto Max","2026-11-03",[5,7,16,23,28,30,47],31,52],["Lotto Max","2026-10-30",[6,19,23,24,30,35,51],2,52],["Lotto Max","2026-10-27",[1,20,24,26,33,36,50],11,52],["Lotto Max","2026-10-23",[8,21,23,28,30,39,47],17,52],["Lotto Max","2026-10-20",[8,15,19,23,26,28,34],38,52],["Lotto Max","2026-10-16",[1,11,13,36,41,43,51],52,52],["Lotto Max","2026-10-13",[7,11,19,28,32,35,50],36,52],["Lotto Max","2026-10-09",[6,10,19,25,29,39,50],36,52],["Lotto Max","2026-10-06",[11,12,22,31,32,46,50],7,52],["Lotto Max","2026-10-02",[2,4,20,23,25,41,47],26,52],["Lotto Max","2026-09-29",[6,10,13,22,23,43,49],17,52],["Lotto Max","2026-09-25",[8,24,38,41,43,50,52],7,52],["Lotto Max","2026-09-22",[1,10,12,17,30,37,42],8,52],["Lotto Max","2026-09-18",[6,8,11,14,30,39,41],47,52],["Lotto Max","2026-09-15",[2,23,30,38,40,44,49],18,52],["Lotto Max","2026-09-11",[1,38,41,44,45,49,51],47,52],["Lotto Max","2026-09-08",[12,18,19,35,43,49,52],26,52],["Lotto Max","2026-09-04",[11,12,17,34,45,48,52],31,52],["Lotto Max","2026-09-01",[5,12,25,30,39,50,52],19,52],["Lotto Max","2026-08-28",[1,7,8,10,41,42,48],29,52],["Lotto Max","2026-08-25",[10,15,23,25,28,31,52],43,52],["Lotto Max","2026-08-21",[1,4,15,18,24,25,51],13,52],["Lotto Max","2026-08-18",[4,13,21,26,39,43,48],5,52],["Lotto Max","2026-08-14",[13,29,36,39,46,49,50],1,52],["Lotto Max","2026-08-11",[9,26,35,39,43,44,47],11,52],["Lotto Max","2026-08-07",[6,11,23,31,35,43,48],9,52],["Lotto Max","2026-08-04",[1,13,24,34,46,50,51],36,52],["Lotto Max","2026-07-31",[3,28,32,37,40,44,47],23,52],["Lotto Max","2026-07-28",[3,5,15,21,27,38,49],18,52],["Lotto Max","2026-07-24",[5,7,8,22,30,36,37],2,52],["Lotto Max","2026-07-21",[1,7,18,19,38,48,52],29,52],["Lotto Max","2026-07-17",[8,12,13,32,40,41,52],38,52],["Lotto Max","2026-07-14",[3,17,24,35,37,40,41],31,52],["Lotto Max","2026-07-10",[15,17,18,21,28,32,46],38,52],["Lotto Max","2026-07-07",[14,23,25,30,36,38,47],39,52],["Lotto Max","2026-07-03",[9,18,32,39,41,44,50],15,52],["Lotto Max","2026-06-30",[6,10,18,23,25,33,42],16,52],["Lotto Max","2026-06-26",[5,6,16,30,33,43,51],35,52],["Lotto Max","2026-06-23",[4,17,22,35,47,49,51],2,52],["Lotto Max","2026-06-19",[5,13,21,33,41,42,51],10,52],["Lotto Max","2026-06-16",[1,22,25,31,36,37,44],13,52],["Lotto Max","2026-06-12",[1,12,28,35,41,42,52],20,52],["Lotto Max","2026-06-09",[6,7,11,12,36,46,50],24,52],["Lotto Max","2026-06-05",[11,16,27,34,40,47,49],26,52],["Lotto Max","2026-06-02",[6,7,23,28,34,40,43],52,52],["Lotto Max","2026-05-29",[3,14,15,40,45,48,49],43,52],["Lotto Max","2026-05-26",[3,4,5,12,22,32,34],45,52],["Lotto Max","2026-05-22",[11,22,31,36,42,47,48],44,52],["Lotto Max","2026-05-19",[5,15,22,24,34,37,49],2,52],["Lotto Max","2026-05-15",[7,10,18,32,42,43,50],45,52],["Lotto Max","2026-05-12",[6,12,18,24,32,34,45],51,52],["Lotto Max","2026-05-08",[2,6,8,33,35,43,44],21,52],["Lotto Max","2026-05-05",[3,4,9,15,21,26,48],16,52],["Lotto Max","2026-05-01",[9,13,15,25,27,35,52],39,52],["Lotto Max","2026-04-28",[9,11,14,17,18,33,41],12,52],["Lotto Max","2026-04-24",[11,14,26,31,36,39,43],6,52],["Lotto Max","2026-04-21",[2,12,16,19,24,29,48],10,52],["Lotto Max","2026-04-17",[7,12,29,38,39,44,52],35,52],["Lotto Max","2026-04-14",[4,13,20,31,37,43,51],9,52],["Lotto Max","2026-04-10",[1,11,16,20,28,32,45],50,50],["Lotto Max","2026-04-07",[3,8,15,19,23,29,37],4,50],["Lotto Max","2026-04-03",[2,4,6,25,38,44,47],34,50],["Lotto Max","2026-03-31",[6,11,31,38,40,46,50],37,50],["Lotto Max","2026-03-27",[5,34,37,38,48,49,50],9,50],["Lotto Max","2026-03-24",[6,11,32,33,34,39,49],45,50],["Lotto Max","2026-03-20",[2,14,25,31,36,41,47],13,50],["Lotto Max","2026-03-17",[7,10,24,25,34,45,49],44,50],["Lotto Max","2026-03-13",[6,7,23,25,29,30,38],31,50],["Lotto Max","2026-03-10",[14,16,22,28,33,37,48],47,50],["Lotto Max","2026-03-06",[3,6,12,21,28,35,41],47,50],["Lotto Max","2026-03-03",[1,3,4,18,20,23,31],2,50],["Lotto Max","2026-02-27",[7,9,22,24,34,36,37],19,50],["Lotto Max","2026-02-24",[6,8,10,25,27,30,31],44,50],["Lotto Max","2026-02-20",[15,16,29,31,32,45,49],25,50],["Lotto Max","2026-02-17",[10,11,18,22,28,34,36],45,50],["Lotto Max","2026-02-13",[3,13,26,36,41,42,43],37,50],["Lotto Max","2026-02-10",[4,7,17,26,28,30,35],10,50],["Lotto Max","2026-02-06",[6,23,25,29,40,45,48],33,50],["Lotto Max","2026-02-03",[4,19,20,31,34,45,48],40,50],["Lotto Max","2026-01-30",[30,34,38,43,44,46,49],47,50],["Lotto Max","2026-01-27",[5,9,24,30,36,39,43],21,50],["Lotto Max","2026-01-23",[3,9,13,16,18,27,29],2,50],["Lotto Max","2026-01-20",[3,9,15,17,22,31,33],50,50],["Lotto Max","2026-01-16",[6,9,13,41,43,45,48],34,50],["Lotto Max","2026-01-13",[14,18,21,22,32,42,46],33,50],["Lotto Max","2026-01-09",[9,21,26,31,34,36,43],46,50],["Lotto Max","2026-01-06",[12,21,26,31,37,39,50],3,50],["Lotto Max","2026-01-02",[5,9,11,22,30,41,43],49,50],["Lotto 6/49","2026-11-18",[10,25,28,37,42,49],32,49],["Lotto 6/49","2026-11-14",[1,8,9,21,38,47],10,49],["Lotto 6/49","2026-11-11",[2,3,21,34,40,44],1,49],["Lotto 6/49","2026-11-07",[9,15,20,23,26,31],6,49],["Lotto 6/49","2026-11-04",[1,3,22,28,36,41],48,49],["Lotto 6/49","2026-10-31",[1,3,4,15,16,37],26,49],["Lotto 6/49","2026-10-28",[1,10,18,21,22,49],20,49],["Lotto 6/49","2026-10-24",[9,20,22,29,37,47],32,49],["Lotto 6/49","2026-10-21",[1,10,18,22,33,37],47,49],["Lotto 6/49","2026-10-17",[5,22,23,26,29,37],48,49],["Lotto 6/49","2026-10-14",[5,25,26,27,29,46],16,49],["Lotto 6/49","2026-10-10",[12,18,23,27,28,45],32,49],["Lotto 6/49","2026-10-07",[3,8,11,20,33,49],14,49],["Lotto 6/49","2026-10-03",[1,4,7,23,28,37],38,49],["Lotto 6/49","2026-09-30",[4,9,12,39,43,46],28,49],["Lotto 6/49","2026-09-26",[11,12,18,19,45,46],38,49],["Lotto 6/49","2026-09-23",[11,20,32,35,38,45],9,49],["Lotto 6/49","2026-09-19",[1,4,13,18,25,42],29,49],["Lotto 6/49","2026-09-16",[3,5,19,32,46,48],9,49],["Lotto 6/49","2026-09-12",[1,3,17,20,26,32],5,49],["Lotto 6/49","2026-09-09",[14,18,27,35,41,47],17,49],["Lotto 6/49","2026-09-05",[5,10,17,34,42,49],44,49],["Lotto 6/49","2026-09-02",[6,8,9,14,17,25],16,49],["Lotto 6/49","2026-08-29",[16,20,23,24,25,33],21,49],["Lotto 6/49","2026-08-26",[2,14,30,33,41,45],39,49],["Lotto 6/49","2026-08-22",[11,13,21,31,34,45],5,49],["Lotto 6/49","2026-08-19",[6,7,10,32,33,36],11,49],["Lotto 6/49","2026-08-15",[1,9,17,34,36,43],24,49],["Lotto 6/49","2026-08-12",[6,13,28,34,45,48],46,49],["Lotto 6/49","2026-08-08",[3,7,18,24,45,48],29,49],["Lotto 6/49","2026-08-05",[12,30,31,35,41,48],21,49],["Lotto 6/49","2026-08-01",[8,22,37,41,43,44],12,49],["Lotto 6/49","2026-07-29",[6,8,13,15,20,37],10,49],["Lotto 6/49","2026-07-25",[1,8,9,24,36,37],25,49],["Lotto 6/49","2026-07-22",[9,25,29,30,33,44],10,49],["Lotto 6/49","2026-07-18",[15,27,29,33,46,49],21,49],["Lotto 6/49","2026-07-15",[12,15,17,21,28,38],41,49],["Lotto 6/49","2026-07-11",[5,10,11,33,34,41],25,49],["Lotto 6/49","2026-07-08",[15,19,25,37,41,42],3,49],["Lotto 6/49","2026-07-04",[4,5,27,29,38,47],35,49],["Lotto 6/49","2026-07-01",[3,10,14,20,30,45],8,49],["Lotto 6/49","2026-06-27",[14,22,27,29,37,46],20,49],["Lotto 6/49","2026-06-24",[9,20,28,29,36,42],1,49],["Lotto 6/49","2026-06-20",[9,15,26,27,35,42],17,49],["Lotto 6/49","2026-06-17",[2,14,23,26,42,48],25,49],["Lotto 6/49","2026-06-13",[1,5,9,17,36,46],12,49],["Lotto 6/49","2026-06-10",[4,9,33,39,40,48],1,49],["Lotto 6/49","2026-06-06",[9,27,30,33,45,47],20,49],["Lotto 6/49","2026-06-03",[3,5,6,28,30,37],19,49],["Lotto 6/49","2026-05-30",[4,6,10,21,33,39],32,49],["Lotto 6/49","2026-05-27",[5,27,35,38,44,46],3,49],["Lotto 6/49","2026-05-23",[3,16,27,30,36,42],1,49],["Lotto 6/49","2026-05-20",[4,13,14,20,22,47],10,49],["Lotto 6/49","2026-05-16",[5,34,36,41,44,45],10,49],["Lotto 6/49","2026-05-13",[1,42,43,44,46,48],29,49],["Lotto 6/49","2026-05-09",[13,15,21,28,34,40],45,49],["Lotto 6/49","2026-05-06",[2,9,35,42,43,47],17,49],["Lotto 6/49","2026-05-02",[10,14,19,28,38,44],40,49],["Lotto 6/49","2026-04-29",[6,19,23,31,47,49],45,49],["Lotto 6/49","2026-04-25",[14,23,25,28,33,39],32,49],["Lotto 6/49","2026-04-22",[7,11,13,30,37,49],42,49],["Lotto 6/49","2026-04-18",[27,30,32,35,37,45],7,49],["Lotto 6/49","2026-04-15",[10,13,15,26,34,36],8,49],["Lotto 6/49","2026-04-11",[4,22,28,29,39,41],46,49],["Lotto 6/49","2026-04-08",[9,14,41,44,48,49],8,49],["Lotto 6/49","2026-04-04",[10,21,24,30,36,38],41,49],["Lotto 6/49","2026-04-01",[16,24,28,34,46,49],22,49],["Lotto 6/49","2026-03-28",[10,11,25,35,37,42],36,49],["Lotto 6/49","2026-03-25",[20,23,25,28,40,45],44,49],["Lotto 6/49","2026-03-21",[2,16,18,37,39,41],47,49],["Lotto 6/49","2026-03-18",[3,21,25,26,35,44],22,49],["Lotto 6/49","2026-03-14",[9,15,16,20,38,45],10,49],["Lotto 6/49","2026-03-11",[5,6,8,14,16,39],11,49],["Lotto 6/49","2026-03-07",[16,20,32,42,43,46],31,49],["Lotto 6/49","2026-03-04",[2,18,30,39,40,44],28,49],["Lotto 6/49","2026-02-28",[15,18,24,36,39,40],9,49],["Lotto 6/49","2026-02-25",[17,24,32,37,46,49],43,49],["Lotto 6/49","2026-02-21",[3,9,30,33,37,43],49,49],["Lotto 6/49","2026-02-18",[5,6,16,17,33,44],29,49],["Lotto 6/49","2026-02-14",[1,4,15,29,35,44],27,49],["Lotto 6/49","2026-02-11",[25,28,32,40,42,43],16,49],["Lotto 6/49","2026-02-07",[16,23,30,43,46,48],10,49],["Lotto 6/49","2026-02-04",[3,4,9,15,27,49],6,49],["Lotto 6/49","2026-01-31",[1,7,21,33,41,47],43,49],["Lotto 6/49","2026-01-28",[8,15,44,45,48,49],7,49],["Lotto 6/49","2026-01-24",[9,13,15,28,41,49],43,49],["Lotto 6/49","2026-01-21",[4,13,21,27,34,39],36,49],["Lotto 6/49","2026-01-17",[10,12,15,33,34,45],8,49],["Lotto 6/49","2026-01-14",[9,12,23,28,33,47],15,49],["Lotto 6/49","2026-01-10",[16,19,26,31,47,49],46,49],["Lotto 6/49","2026-01-07",[3,9,10,11,14,24],5,49],["Lotto 6/49","2026-01-03",[3,12,16,21,22,41],37,49],["Ontario 49","2026-11-18",[1,5,17,19,29,36],48,49],["Ontario 49","2026-11-14",[6,9,14,15,16,35],49,49],["Ontario 49","2026-11-11",[4,11,12,35,39,49],13,49],["Ontario 49","2026-11-07",[9,19,23,30,35,44],17,49],["Ontario 49","2026-11-04",[4,5,7,11,15,22],32,49],["Ontario 49","2026-10-31",[12,31,38,41,42,47],40,49],["Ontario 49","2026-10-28",[7,8,30,32,37,43],48,49],["Ontario 49","2026-10-24",[4,13,28,32,44,47],15,49],["Ontario 49","2026-10-21",[8,10,13,25,39,48],14,49],["Ontario 49","2026-10-17",[5,6,22,27,31,45],37,49],["Ontario 49","2026-10-14",[1,18,32,45,47,49],10,49],["Ontario 49","2026-10-10",[12,28,36,39,45,47],23,49],["Ontario 49","2026-10-07",[9,10,11,22,24,39],14,49],["Ontario 49","2026-10-03",[12,15,19,29,42,47],7,49],["Ontario 49","2026-09-30",[6,13,15,18,29,35],39,49],["Ontario 49","2026-09-26",[1,17,24,27,28,34],23,49],["Ontario 49","2026-09-23",[6,13,16,17,35,46],45,49],["Ontario 49","2026-09-19",[1,15,20,23,36,40],33,49],["Ontario 49","2026-09-16",[28,30,34,38,44,46],45,49],["Ontario 49","2026-09-12",[5,13,15,27,28,46],8,49],["Ontario 49","2026-09-09",[7,13,14,33,46,49],35,49],["Ontario 49","2026-09-05",[11,12,13,15,29,42],34,49],["Ontario 49","2026-09-02",[2,19,27,34,40,47],6,49],["Ontario 49","2026-08-29",[7,17,18,32,41,48],12,49],["Ontario 49","2026-08-26",[11,17,19,27,37,40],41,49],["Ontario 49","2026-08-22",[13,27,32,35,41,44],26,49],["Ontario 49","2026-08-19",[2,16,29,34,38,49],10,49],["Ontario 49","2026-08-15",[3,4,27,28,30,37],41,49],["Ontario 49","2026-08-12",[3,6,7,9,27,48],31,49],["Ontario 49","2026-08-08",[11,19,20,26,31,46],33,49],["Ontario 49","2026-08-05",[1,4,8,26,28,29],6,49],["Ontario 49","2026-08-01",[3,10,23,24,25,33],39,49],["Ontario 49","2026-07-29",[11,20,27,28,32,42],41,49],["Ontario 49","2026-07-25",[2,13,18,19,43,46],31,49],["Ontario 49","2026-07-22",[19,21,22,24,27,29],4,49],["Ontario 49","2026-07-18",[14,23,29,31,33,46],4,49],["Ontario 49","2026-07-15",[6,9,10,13,16,32],23,49],["Ontario 49","2026-07-11",[4,8,12,28,37,49],47,49],["Ontario 49","2026-07-08",[1,3,31,35,36,39],8,49],["Ontario 49","2026-07-04",[17,18,27,32,36,44],20,49],["Ontario 49","2026-07-01",[5,22,24,25,34,49],30,49],["Ontario 49","2026-06-27",[1,4,5,41,43,46],11,49],["Ontario 49","2026-06-24",[7,12,30,31,32,33],44,49],["Ontario 49","2026-06-20",[2,8,19,33,35,39],7,49],["Ontario 49","2026-06-17",[6,8,11,28,36,40],13,49],["Ontario 49","2026-06-13",[6,12,24,28,35,47],25,49],["Ontario 49","2026-06-10",[1,6,22,32,43,44],7,49],["Ontario 49","2026-06-06",[14,20,26,35,41,42],43,49],["Ontario 49","2026-06-03",[16,25,30,31,41,48],18,49],["Ontario 49","2026-05-30",[2,7,32,34,37,44],19,49],["Ontario 49","2026-05-27",[1,26,29,32,34,45],40,49],["Ontario 49","2026-05-23",[7,10,13,28,36,48],1,49],["Ontario 49","2026-05-20",[9,23,28,29,35,41],17,49],["Ontario 49","2026-05-16",[4,5,41,43,44,45],42,49],["Ontario 49","2026-05-13",[7,18,21,26,37,48],24,49],["Ontario 49","2026-05-09",[15,17,19,21,26,35],3,49],["Ontario 49","2026-05-06",[7,13,19,21,29,42],26,49],["Ontario 49","2026-05-02",[3,4,19,22,38,48],46,49],["Ontario 49","2026-04-29",[6,16,18,19,21,33],4,49],["Ontario 49","2026-04-25",[27,28,29,38,39,45],49,49],["Ontario 49","2026-04-22",[3,11,28,32,40,48],20,49],["Ontario 49","2026-04-18",[23,24,27,39,44,48],5,49],["Ontario 49","2026-04-15",[10,15,28,32,42,44],40,49],["Ontario 49","2026-04-11",[8,14,17,33,37,48],30,49],["Ontario 49","2026-04-08",[2,13,14,19,32,39],29,49],["Ontario 49","2026-04-04",[8,10,23,34,36,47],16,49],["Ontario 49","2026-04-01",[4,22,26,28,34,48],20,49],["Ontario 49","2026-03-28",[7,21,28,35,45,46],30,49],["Ontario 49","2026-03-25",[6,9,28,30,46,48],20,49],["Ontario 49","2026-03-21",[6,29,31,40,45,48],10,49],["Ontario 49","2026-03-18",[10,15,22,27,38,49],35,49],["Ontario 49","2026-03-14",[17,22,25,26,28,33],34,49],["Ontario 49","2026-03-11",[17,30,33,35,42,44],48,49],["Ontario 49","2026-03-07",[5,20,22,27,36,40],32,49],["Ontario 49","2026-03-04",[8,19,25,27,29,31],42,49],["Ontario 49","2026-02-28",[3,4,8,9,18,43],39,49],["Ontario 49","2026-02-25",[6,18,36,42,43,49],14,49],["Ontario 49","2026-02-21",[18,22,40,42,45,46],5,49],["Ontario 49","2026-02-18",[1,9,12,22,35,43],18,49],["Ontario 49","2026-02-14",[3,7,22,28,44,48],24,49],["Ontario 49","2026-02-11",[9,19,25,27,37,41],33,49],["Ontario 49","2026-02-07",[11,15,19,31,32,41],13,49],["Ontario 49","2026-02-04",[7,8,14,29,39,45],35,49],["Ontario 49","2026-01-31",[6,10,13,39,42,45],3,49],["Ontario 49","2026-01-28",[6,11,20,31,33,45],29,49],["Ontario 49","2026-01-24",[10,15,16,19,27,49],32,49],["Ontario 49","2026-01-21",[1,23,24,36,42,43],8,49],["Ontario 49","2026-01-17",[1,32,42,43,47,49],20,49],["Ontario 49","2026-01-14",[5,10,16,19,41,46],2,49],["Ontario 49","2026-01-10",[4,13,14,17,22,35],5,49],["Ontario 49","2026-01-07",[5,12,22,24,28,30],39,49],["Ontario 49","2026-01-03",[2,6,17,19,36,37],25,49],["Daily Grand","2026-11-19",[24,29,39,40,46],6,49],["Daily Grand","2026-11-16",[12,13,24,28,45],7,49],["Daily Grand","2026-11-12",[5,33,36,37,47],1,49],["Daily Grand","2026-11-09",[22,27,40,44,48],6,49],["Daily Grand","2026-11-05",[20,22,36,37,46],3,49],["Daily Grand","2026-11-02",[2,7,13,26,29],3,49],["Daily Grand","2026-10-29",[8,20,21,22,36],1,49],["Daily Grand","2026-10-26",[5,8,20,29,40],4,49],["Daily Grand","2026-10-22",[10,17,25,30,32],3,49],["Daily Grand","2026-10-19",[3,7,16,27,39],3,49],["Daily Grand","2026-10-15",[10,17,24,43,46],3,49],["Daily Grand","2026-10-12",[8,26,33,36,38],4,49],["Daily Grand","2026-10-08",[1,2,13,30,43],3,49],["Daily Grand","2026-10-05",[14,33,41,42,45],2,49],["Daily Grand","2026-10-01",[25,30,36,44,48],6,49],["Daily Grand","2026-09-28",[3,5,30,32,48],7,49],["Daily Grand","2026-09-24",[6,25,28,36,37],7,49],["Daily Grand","2026-09-21",[3,18,30,35,44],6,49],["Daily Grand","2026-09-17",[6,7,26,28,45],4,49],["Daily Grand","2026-09-14",[7,8,19,41,44],2,49],["Daily Grand","2026-09-10",[3,19,30,31,43],7,49],["Daily Grand","2026-09-07",[9,17,25,32,41],7,49],["Daily Grand","2026-09-03",[13,17,18,36,46],6,49],["Daily Grand","2026-08-31",[6,23,28,34,37],4,49],["Daily Grand","2026-08-27",[5,9,13,38,39],3,49],["Daily Grand","2026-08-24",[12,18,20,30,37],6,49],["Daily Grand","2026-08-20",[3,10,13,23,49],6,49],["Daily Grand","2026-08-17",[2,15,31,32,48],5,49],["Daily Grand","2026-08-13",[2,12,36,42,48],6,49],["Daily Grand","2026-08-10",[4,19,21,30,35],1,49],["Daily Grand","2026-08-06",[28,32,37,42,45],3,49],["Daily Grand","2026-08-03",[6,11,24,44,45],2,49],["Daily Grand","2026-07-30",[6,21,31,32,47],2,49],["Daily Grand","2026-07-27",[6,16,18,32,42],3,49],["Daily Grand","2026-07-23",[8,26,33,39,42],7,49],["Daily Grand","2026-07-20",[19,21,25,36,41],4,49],["Daily Grand","2026-07-16",[3,9,23,29,42],7,49],["Daily Grand","2026-07-13",[5,24,32,37,46],5,49],["Daily Grand","2026-07-09",[7,8,14,16,24],6,49],["Daily Grand","2026-07-06",[5,16,19,31,40],5,49],["Daily Grand","2026-07-02",[15,22,30,31,49],2,49],["Daily Grand","2026-06-29",[9,14,15,41,42],6,49],["Daily Grand","2026-06-25",[8,23,24,40,42],3,49],["Daily Grand","2026-06-22",[1,3,11,19,31],3,49],["Daily Grand","2026-06-18",[25,31,32,33,41],3,49],["Daily Grand","2026-06-15",[12,18,19,27,39],7,49],["Daily Grand","2026-06-11",[4,6,12,21,38],2,49],["Daily Grand","2026-06-08",[3,11,19,36,37],5,49],["Daily Grand","2026-06-04",[5,25,29,30,45],3,49],["Daily Grand","2026-06-01",[5,12,27,29,43],6,49],["Daily Grand","2026-05-28",[7,11,14,33,43],6,49],["Daily Grand","2026-05-25",[5,8,14,35,43],6,49],["Daily Grand","2026-05-21",[2,10,13,26,46],4,49],["Daily Grand","2026-05-18",[6,7,28,36,48],3,49],["Daily Grand","2026-05-14",[19,21,37,46,47],3,49],["Daily Grand","2026-05-11",[17,19,20,30,31],2,49],["Daily Grand","2026-05-07",[4,13,14,24,29],1,49],["Daily Grand","2026-05-04",[1,16,21,32,41],4,49],["Daily Grand","2026-04-30",[15,21,25,43,47],7,49],["Daily Grand","2026-04-27",[5,6,17,33,48],4,49],["Daily Grand","2026-04-23",[16,22,28,29,49],5,49],["Daily Grand","2026-04-20",[1,29,31,42,49],7,49],["Daily Grand","2026-04-16",[18,21,34,37,47],6,49],["Daily Grand","2026-04-13",[2,11,19,29,30],4,49],["Daily Grand","2026-04-09",[11,20,35,41,45],3,49],["Daily Grand","2026-04-06",[8,17,29,33,38],4,49],["Daily Grand","2026-04-02",[1,21,31,35,46],4,49],["Daily Grand","2026-03-30",[9,12,28,42,48],2,49],["Daily Grand","2026-03-26",[2,4,10,22,31],6,49],["Daily Grand","2026-03-23",[8,17,28,37,46],7,49],["Daily Grand","2026-03-19",[14,16,29,37,43],2,49],["Daily Grand","2026-03-16",[18,19,26,30,43],6,49],["Daily Grand","2026-03-12",[4,22,28,29,49],5,49],["Daily Grand","2026-03-09",[8,13,14,16,37],2,49],["Daily Grand","2026-03-05",[1,20,21,27,42],7,49],["Daily Grand","2026-03-02",[5,15,28,31,34],7,49],["Daily Grand","2026-02-26",[3,10,13,43,46],5,49],["Daily Grand","2026-02-23",[21,22,36,39,41],4,49],["Daily Grand","2026-02-19",[1,19,33,46,48],3,49],["Daily Grand","2026-02-16",[1,24,25,38,47],2,49],["Daily Grand","2026-02-12",[13,26,28,34,41],5,49],["Daily Grand","2026-02-09",[2,14,25,38,47],2,49],["Daily Grand","2026-02-05",[4,22,25,33,49],1,49],["Daily Grand","2026-02-02",[5,14,40,43,49],1,49],["Daily Grand","2026-01-29",[6,12,21,37,39],4,49],["Daily Grand","2026-01-26",[4,6,28,45,48],2,49],["Daily Grand","2026-01-22",[12,23,25,46,49],7,49],["Daily Grand","2026-01-19",[10,17,25,32,41],3,49],["Daily Grand","2026-01-15",[11,15,18,26,36],2,49],["Daily Grand","2026-01-12",[5,17,19,35,45],2,49],["Daily Grand","2026-01-08",[2,13,19,26,36],7,49],["Daily Grand","2026-01-05",[11,30,38,40,43],6,49],["Daily Grand","2026-01-01",[1,5,7,38,47],1,49],["Lottario","2026-11-14",[2,5,26,29,40,41],4,45],["Lottario","2026-11-07",[14,23,32,33,40,42],25,45],["Lottario","2026-10-31",[13,19,27,31,34,39],3,45],["Lottario","2026-10-24",[10,15,19,34,36,41],35,45],["Lottario","2026-10-17",[8,12,18,22,30,33],5,45],["Lottario","2026-10-10",[11,25,28,29,40,43],42,45],["Lottario","2026-10-03",[2,7,13,27,39,40],31,45],["Lottario","2026-09-26",[2,12,14,16,28,41],34,45],["Lottario","2026-09-19",[11,12,13,29,37,39],40,45],["Lottario","2026-09-12",[11,20,30,32,33,34],12,45],["Lottario","2026-09-05",[3,6,20,25,26,32],16,45],["Lottario","2026-08-29",[7,13,16,26,36,37],19,45],["Lottario","2026-08-22",[2,8,15,21,36,40],31,45],["Lottario","2026-08-15",[1,2,6,22,33,37],34,45],["Lottario","2026-08-08",[2,10,15,24,28,37],44,45],["Lottario","2026-08-01",[12,16,28,31,37,41],34,45],["Lottario","2026-07-25",[4,18,20,22,27,28],10,45],["Lottario","2026-07-18",[2,3,12,23,26,35],33,45],["Lottario","2026-07-11",[10,18,19,24,25,43],11,45],["Lottario","2026-07-04",[2,5,9,25,42,45],40,45],["Lottario","2026-06-27",[6,17,23,34,39,45],16,45],["Lottario","2026-06-20",[2,6,8,15,24,34],45,45],["Lottario","2026-06-13",[5,6,11,12,21,37],44,45],["Lottario","2026-06-06",[2,6,11,17,40,42],9,45],["Lottario","2026-05-30",[3,15,28,32,34,37],36,45],["Lottario","2026-05-23",[6,12,15,22,28,30],31,45],["Lottario","2026-05-16",[5,13,14,16,21,39],37,45],["Lottario","2026-05-09",[7,11,18,35,36,45],6,45],["Lottario","2026-05-02",[2,15,20,37,41,44],33,45],["Lottario","2026-04-25",[6,10,13,21,24,35],44,45],["Lottario","2026-04-18",[9,11,16,19,20,26],13,45],["Lottario","2026-04-11",[8,10,19,28,33,38],37,45],["Lottario","2026-04-04",[28,30,31,37,41,45],17,45],["Lottario","2026-03-28",[1,2,5,7,34,38],20,45],["Lottario","2026-03-21",[5,8,20,27,42,45],29,45],["Lottario","2026-03-14",[3,11,23,32,35,45],14,45],["Lottario","2026-03-07",[3,14,21,33,37,42],6,45],["Lottario","2026-02-28",[2,5,8,12,34,35],3,45],["Lottario","2026-02-21",[4,6,11,22,36,37],16,45],["Lottario","2026-02-14",[1,21,31,36,37,45],25,45],["Lottario","2026-02-07",[6,16,22,23,31,45],18,45],["Lottario","2026-01-31",[2,7,11,27,37,44],32,45],["Lottario","2026-01-24",[12,15,24,29,30,41],35,45],["Lottario","2026-01-17",[3,11,16,24,38,39],5,45],["Lottario","2026-01-10",[4,13,16,18,27,35],29,45],["Lottario","2026-01-03",[2,9,11,22,25,42],40,45]];
+  var EMB = REAL.map(function (r) {
+    var p = r[1].split('-'), dg = r[0] === 'Daily Grand';
+    var o = { id: 'emb-' + r[0] + r[1], emb: true, src: 'real', g: r[0], d: r[1], t: Date.UTC(+p[0], +p[1] - 1, +p[2], 12), min: 1, max: r[4], n: r[2], b: dg ? null : r[3], x: dg ? r[3] : null };
+    if (dg) { o.xmin = 1; o.xmax = 7; }
+    return o;
+  }).sort(function (a, b) { return b.t - a.t; });
+  /* Daily Keno, Pick 3, Pick 4 (trưa/tối) từ 12 đến 21/11/2026, nguồn lotteryguru.com, Keno đối chiếu với lotteryextreme.com. */
+  var REAL2 = [["Daily Keno","2026-11-12","eve",[3,7,11,12,18,26,34,37,38,39,40,42,43,47,51,53,61,63,64,70]],["Daily Keno","2026-11-12","mid",[2,3,15,19,20,30,34,37,38,39,40,42,46,47,51,52,53,54,62,65]],["Daily Keno","2026-11-13","eve",[1,2,4,12,14,16,17,20,22,25,31,32,38,43,49,55,56,61,68,69]],["Daily Keno","2026-11-13","mid",[2,5,6,14,15,16,19,25,27,41,44,46,51,54,58,59,60,61,66,69]],["Daily Keno","2026-11-14","eve",[7,10,11,13,14,15,16,19,23,24,25,29,30,31,35,36,38,39,46,52]],["Daily Keno","2026-11-14","mid",[4,7,11,12,16,18,19,23,27,29,33,34,39,42,45,47,56,61,62,69]],["Daily Keno","2026-11-15","eve",[2,6,11,17,19,21,26,27,31,34,35,38,40,42,43,47,52,56,59,69]],["Daily Keno","2026-11-15","mid",[1,13,14,20,29,35,38,39,40,41,45,46,50,51,53,60,63,64,66,69]],["Daily Keno","2026-11-16","eve",[9,17,25,26,30,32,33,37,38,40,41,50,52,54,55,57,59,65,66,67]],["Daily Keno","2026-11-16","mid",[10,12,13,16,18,24,25,32,34,36,38,39,42,45,52,56,57,60,64,69]],["Daily Keno","2026-11-17","eve",[1,6,10,14,16,22,23,24,25,30,37,43,45,49,52,53,57,58,67,68]],["Daily Keno","2026-11-17","mid",[2,7,8,12,13,24,28,36,37,43,44,45,49,53,56,57,62,65,69,70]],["Daily Keno","2026-11-18","eve",[5,7,11,13,14,15,17,25,27,29,32,33,40,42,46,48,57,59,63,66]],["Daily Keno","2026-11-18","mid",[4,13,16,19,20,23,24,25,26,27,29,35,43,48,51,59,62,64,66,69]],["Daily Keno","2026-11-19","eve",[1,4,6,9,14,15,17,20,21,27,28,34,36,38,44,49,50,52,58,68]],["Daily Keno","2026-11-19","mid",[1,3,5,10,15,16,17,18,20,24,31,41,42,45,46,52,54,56,59,69]],["Daily Keno","2026-11-20","eve",[2,7,14,20,21,22,23,27,28,35,36,44,45,47,51,52,54,59,62,68]],["Daily Keno","2026-11-20","mid",[4,5,11,13,14,15,18,25,30,31,33,40,42,44,47,54,56,60,62,68]],["Daily Keno","2026-11-21","eve",[2,5,14,18,19,21,23,25,29,32,37,42,43,44,45,49,50,65,67,68]],["Daily Keno","2026-11-21","mid",[6,10,15,17,19,21,24,27,28,29,32,37,38,48,49,50,62,63,65,70]],["Pick 3","2026-11-21","mid",[0,6,1]],["Pick 3","2026-11-21","eve",[1,9,5]],["Pick 3","2026-11-20","mid",[8,6,7]],["Pick 3","2026-11-20","eve",[1,6,4]],["Pick 3","2026-11-19","mid",[7,8,5]],["Pick 3","2026-11-19","eve",[9,5,0]],["Pick 3","2026-11-18","mid",[4,8,1]],["Pick 3","2026-11-18","eve",[0,6,5]],["Pick 3","2026-11-17","mid",[6,3,0]],["Pick 3","2026-11-17","eve",[0,2,4]],["Pick 3","2026-11-16","mid",[0,9,5]],["Pick 3","2026-11-16","eve",[4,9,7]],["Pick 3","2026-11-15","mid",[2,0,4]],["Pick 3","2026-11-15","eve",[5,5,3]],["Pick 3","2026-11-14","mid",[8,5,4]],["Pick 3","2026-11-14","eve",[8,8,1]],["Pick 3","2026-11-13","mid",[0,7,5]],["Pick 3","2026-11-13","eve",[1,8,1]],["Pick 3","2026-11-12","mid",[6,8,8]],["Pick 3","2026-11-12","eve",[1,8,0]],["Pick 4","2026-11-21","mid",[6,0,7,0]],["Pick 4","2026-11-21","eve",[6,1,3,5]],["Pick 4","2026-11-20","mid",[3,2,0,8]],["Pick 4","2026-11-20","eve",[3,4,7,8]],["Pick 4","2026-11-19","mid",[6,6,8,1]],["Pick 4","2026-11-19","eve",[9,0,9,6]],["Pick 4","2026-11-18","mid",[0,3,7,9]],["Pick 4","2026-11-18","eve",[8,5,4,4]],["Pick 4","2026-11-17","mid",[5,4,3,5]],["Pick 4","2026-11-17","eve",[3,5,3,4]],["Pick 4","2026-11-16","mid",[6,9,8,4]],["Pick 4","2026-11-16","eve",[9,0,7,3]],["Pick 4","2026-11-15","mid",[3,8,0,5]],["Pick 4","2026-11-15","eve",[7,7,4,2]],["Pick 4","2026-11-14","mid",[7,7,3,1]],["Pick 4","2026-11-14","eve",[5,8,3,5]],["Pick 4","2026-11-13","mid",[6,6,0,6]],["Pick 4","2026-11-13","eve",[7,8,1,0]],["Pick 4","2026-11-12","mid",[7,9,1,4]],["Pick 4","2026-11-12","eve",[8,3,2,5]]];
+  REAL2.forEach(function (r) {
+    var p = r[1].split('-'), keno = r[0] === 'Daily Keno';
+    EMB.push({ id: 'emb-' + r[0] + r[1] + r[2], emb: true, src: 'real', g: r[0], d: r[1], s: r[2], t: Date.UTC(+p[0], +p[1] - 1, +p[2], 12) + (r[2] === 'eve' ? 36e5 * 10.5 : 0), min: keno ? 1 : 0, max: keno ? 70 : 9, n: keno ? r[3].slice().sort(function (a, b) { return a - b; }) : r[3], b: null, x: null });
+  });
+  EMB.sort(function (a, b) { return b.t - a.t; });
+
+  /* ---------- Random không lệch bằng crypto ---------- */
+  function randInt(n) {
+    if (n <= 1) return 0;
+    var buf = new Uint32Array(1);
+    var lim = Math.floor(4294967296 / n) * n;
+    do { crypto.getRandomValues(buf); } while (buf[0] >= lim);
+    return buf[0] % n;
+  }
+
+  /* ---------- Đọc bộ lọc ---------- */
+  function parseExcluded(str) {
+    var set = new Set();
+    str.split(/[,;\s]+/).forEach(function (t) {
+      if (!t) return;
+      var m;
+      if (/^-?\d+$/.test(t)) { set.add(parseInt(t, 10)); }
+      else if ((m = t.match(/^(-?\d+)[-–~](-?\d+)$/))) {
+        var a = parseInt(m[1], 10), b = parseInt(m[2], 10), tmp;
+        if (a > b) { tmp = a; a = b; b = tmp; }
+        if (b - a > MAX_SPAN) return;
+        for (var i = a; i <= b; i++) set.add(i);
+      }
+    });
+    return set;
+  }
+  function digitSet(str) { return str.replace(/\D/g, '').split(''); }
+  function hasAny(n, digits) {
+    var s = String(Math.abs(n));
+    for (var i = 0; i < digits.length; i++) if (s.indexOf(digits[i]) !== -1) return true;
+    return false;
+  }
+
+  function getMust() {
+    var mn = parseInt($('min').value, 10), mx = parseInt($('max').value, 10), list = [];
+    parseExcluded($('must').value).forEach(function (v) { list.push(v); });
+    list.sort(function (a, b) { return a - b; });
+    if (!list.length) return { list: [] };
+    if (list.some(function (v) { return v < mn || v > mx; })) return { list: [], error: 'Số bắt buộc phải nằm trong dãy từ ' + mn + ' đến ' + mx + '.' };
+    if (list.length > state.count) return { list: [], error: 'Số bắt buộc (' + list.length + ') nhiều hơn số lượng cần quay (' + state.count + ').' };
+    return { list: list };
+  }
+  function buildPool() {
+    var min = parseInt($('min').value, 10), max = parseInt($('max').value, 10);
+    if (isNaN(min) || isNaN(max)) return { pool: [], error: 'Nhập đủ hai đầu của dãy số.' };
+    if (min > max) return { pool: [], error: 'Số bắt đầu phải nhỏ hơn hoặc bằng số kết thúc.' };
+    if (max - min >= MAX_SPAN) return { pool: [], error: 'Dãy số tối đa 1.000.000 số.' };
+    var mult = parseInt($('mult').value, 10);
+    if (isNaN(mult) || mult < 1) mult = 0;
+    var excl = parseExcluded($('excl').value);
+    var has = digitSet($('has').value), hasnot = digitSet($('hasnot').value);
+    var par = state.parity, pool = [];
+    for (var n = min; n <= max; n++) {
+      if (par === 'even' && n % 2 !== 0) continue;
+      if (par === 'odd' && n % 2 === 0) continue;
+      if (mult && n % mult !== 0) continue;
+      if (excl.has(n)) continue;
+      if (has.length && !hasAny(n, has)) continue;
+      if (hasnot.length && hasAny(n, hasnot)) continue;
+      pool.push(n);
+    }
+    return { pool: statFilter(pool), error: '' };
+  }
+  /* Lọc theo kết quả thật: giữ N số lâu chưa ra nhất, bỏ số của kỳ gần nhất. */
+  function statFilter(pool) {
+    var g = $('sf-game').value;
+    if (!g) return pool;
+    var draws = realList().filter(function (r) { return r.g === g && r.d; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+    if (!draws.length) return pool;
+    var over = parseInt($('sf-over').value, 10);
+    if (over >= 1) {
+      var gap = {};
+      pool.forEach(function (n) {
+        var k = draws.findIndex(function (r) { return r.n.indexOf(n) !== -1; });
+        gap[n] = k === -1 ? draws.length : k;
+      });
+      var keep = pool.slice().sort(function (a, b) { return gap[b] - gap[a] || a - b; }).slice(0, over);
+      pool = pool.filter(function (n) { return keep.indexOf(n) !== -1; });
+    }
+    if ($('sf-last').checked) pool = pool.filter(function (n) { return draws[0].n.indexOf(n) === -1; });
+    return pool;
+  }
+
+  /* Số riêng (Grand Number): trả về {min, max} hoặc {error} */
+  function extraRange() {
+    if (!$('extra').checked) return null;
+    var a = parseInt($('xmin').value, 10), b = parseInt($('xmax').value, 10);
+    if (isNaN(a) || isNaN(b)) return { error: 'Nhập đủ hai đầu của dãy số riêng.' };
+    if (a > b) return { error: 'Dãy số riêng: số bắt đầu phải nhỏ hơn hoặc bằng số kết thúc.' };
+    if (b - a >= MAX_SPAN) return { error: 'Dãy số riêng tối đa 1.000.000 số.' };
+    return { min: a, max: b };
+  }
+
+  /* Lấy n số (chưa sắp xếp). Không trùng: xáo trộn từng phần. */
+  function pickRaw(pool, n, dup) {
+    var out = [], i;
+    if (dup) {
+      for (i = 0; i < n; i++) out.push(pool[randInt(pool.length)]);
+    } else {
+      var a = pool.slice(), j, t;
+      for (i = 0; i < n; i++) {
+        j = i + randInt(a.length - i);
+        t = a[i]; a[i] = a[j]; a[j] = t;
+        out.push(a[i]);
+      }
+    }
+    return out;
+  }
+
+  /* ---------- Hiển thị ---------- */
+  function fmt(n) { return n.toLocaleString('vi-VN'); }
+  function ballHTML(txt, cls) {
+    var long = String(txt).length > 3 ? ' long' : '';
+    return '<div class="ball ' + cls + long + '">' + txt + '</div>';
+  }
+  function renderEmpty() {
+    var h = '', i;
+    for (i = 0; i < state.count; i++) h += ballHTML('?', 'empty');
+    if ($('bonus').checked) h += ballHTML('?', 'empty bonus');
+    if ($('extra').checked) h += ballHTML('?', 'empty extra');
+    $('sumline').hidden = true; $('rareline').hidden = true; if ($('seed-card')) { state.seed = null; $('seed-card').hidden = true; } if ($('kp-card')) { state.kp = null; $('kp-card').hidden = true; }
+    $('balls').innerHTML = h;
+  }
+  function sumOf(a) { return a.reduce(function (s, v) { return s + Number(v); }, 0); }
+  function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(Math.round(n * 10) / 10).toLocaleString(lang === 'en' ? 'en-US' : 'vi-VN'); }
+  function avgSum(draws) { return draws.length ? sumOf(draws.map(function (r) { return sumOf(r.n); })) / draws.length : null; }
+  function realAvgFor(g, mx) { var l = realList().filter(function (r) { return r.g === g && r.n && r.n.length && r.max === mx; }); return avgSum(l); }
+  /* 3 số của vé ít ra nhất trong kết quả thật và không trùng kỳ gần nhất */
+  function rareOf(pool0, g, mx) {
+    if (!g || GAMES.indexOf(g) === -1 || PICK[g]) return null;
+    var draws = realList().filter(function (r) { return r.g === g && r.n && r.n.length && r.max === mx; }).sort(function (a, b) { return b.t - a.t; });
+    if (draws.length < 5) return null;
+    var pool = pool0.filter(function (v, i) { return pool0.indexOf(v) === i; }).sort(function (a, b) { return a - b; });
+    if (pool.length < 3) return null;
+    var cnt = {}, seen = {}, co = {}, inPool = {};
+    pool.forEach(function (v) { inPool[v] = 1; });
+    draws.forEach(function (r, i) {
+      r.n.forEach(function (v) { cnt[v] = (cnt[v] || 0) + 1; if (seen[v] === undefined) seen[v] = i; });
+      var x = r.n.filter(function (v) { return inPool[v]; }).sort(function (a, b) { return a - b; }), p, q, s;
+      for (p = 0; p < x.length; p++) for (q = p + 1; q < x.length; q++) for (s = q + 1; s < x.length; s++) { var k = x[p] + ',' + x[q] + ',' + x[s]; co[k] = (co[k] || 0) + 1; }
+    });
+    var N = draws.length, trip = [], i, j, k2;
+    function g1(v) { return cnt[v] || 0; }
+    function gp(v) { return seen[v] === undefined ? N : seen[v]; }
+    for (i = 0; i < pool.length; i++) for (j = i + 1; j < pool.length; j++) for (k2 = j + 1; k2 < pool.length; k2++) {
+      var a1 = pool[i], b1 = pool[j], c1 = pool[k2], key = a1 + ',' + b1 + ',' + c1, tc = g1(a1) + g1(b1) + g1(c1);
+      trip.push({ n: [a1, b1, c1], co: co[key] || 0, cs: [g1(a1), g1(b1), g1(c1)], rate: tc / (3 * N), gap: gp(a1) + gp(b1) + gp(c1) });
+    }
+    trip.sort(function (u, v) { return u.co - v.co || u.rate - v.rate || v.gap - u.gap || u.n[0] - v.n[0] || u.n[1] - v.n[1] || u.n[2] - v.n[2]; });
+    var top = trip.slice(0, 10), zero = trip.filter(function (z) { return !z.co; }).length;
+    return { trips: top, total: trip.length, zero: zero, pool: pool.length, n: N, d: draws[0].d, list: top[0].n.map(function (v) { return { v: v, c: g1(v) }; }) };
+  }
+  function tripleRows(r) {
+    if (!r) return '';
+    var pc = function (x) { return fnum(x * 100, 1) + '%'; };
+    var rows = r.trips.map(function (z, i) {
+      return '<tr><td>' + (i + 1) + '</td><td>' + z.n.map(function (v) { return '<span class="chip">' + v + '</span>'; }).join(' ') + '</td><td>' + pc(z.rate) + '</td><td>' + z.co + '/' + r.n + '</td><td class="rr-c">' + z.cs.join(' · ') + '</td></tr>';
+    }).join('');
+    return '<div class="rr"><div class="pg-tbl-wrap"><table class="pg-tbl"><tr><th>#</th><th>' + L('Bộ 3 số', '3 numbers') + '</th><th>' + L('Tỷ lệ', 'Rate') + '</th><th>' + L('Cùng ra', 'Together') + '</th><th>' + L('Số lần từng số', 'Times each') + '</th></tr>' + rows + '</table></div>'
+      + '<p class="hint">' + L('Tỷ lệ = trung bình tỷ lệ ra của 3 số trong ' + r.n + ' kỳ thật. "Cùng ra" = số kỳ có đủ cả 3 số. Xếp từ ít cùng ra, rồi tỷ lệ thấp tăng dần. ' + r.zero.toLocaleString('vi-VN') + '/' + r.total.toLocaleString('vi-VN') + ' bộ chưa từng cùng ra.', 'Rate = average appearance rate of the 3 numbers over ' + r.n + ' real draws. "Together" = draws containing all 3. Sorted by fewest together, then lowest rate ascending. ' + r.zero.toLocaleString('en-US') + '/' + r.total.toLocaleString('en-US') + ' triples never came up together.') + '</p></div>';
+  }
+  /* Gộp mọi số chính và số bonus của tất cả vé vừa quay, tìm 10 bộ 3 số ít cùng ra nhất trong kết quả thật */
+  function curRare(nums) {
+    var m = state.rollMeta; if (!m) return null;
+    var all = [], pend = state.pending && state.pending.length ? state.pending : [{ main: nums, bonus: null }];
+    pend.forEach(function (tk) { all = all.concat(tk.main); if (tk.bonus !== null && tk.bonus !== undefined) all.push(tk.bonus); });
+    return rareOf(all, m.g, m.max);
+  }
+  function renderResult(nums, bonus, ex) {
+    var rr = curRare(nums), rl = $('rareline');
+    var rset = rr ? rr.list.map(function (x) { return x.v; }) : [];
+    rl.hidden = !rr;
+    if (rr) rl.innerHTML = '<details class="rr-box"><summary><b>' + L('10 bộ 3 số ít ra nhất', '10 rarest triples') + '</b> <span>' + L('(từ ' + rr.pool + ' số khác nhau của ' + (state.pending && state.pending.length > 1 ? state.pending.length + ' dãy' : 'dãy số') + ', so với ' + rr.n + ' kỳ thật)', '(from ' + rr.pool + ' distinct numbers of ' + (state.pending && state.pending.length > 1 ? state.pending.length + ' tickets' : 'the ticket') + ', vs ' + rr.n + ' real draws)') + '</span></summary>' + tripleRows(rr) + '</details>';
+    var sl = $('sumline'), sm = sumOf(nums), m = state.rollMeta || {}, av = m.g && GAMES.indexOf(m.g) !== -1 ? realAvgFor(m.g, m.max) : null;
+    sl.hidden = false;
+    sl.innerHTML = L('Tổng các số: ', 'Sum of numbers: ') + '<b>' + sm + '</b>' + (av !== null ? L(' · TB kết quả thật ', ' · real average ') + fnum(Math.round(av * 10) / 10, 1) + L(' (chênh ', ' (diff ') + signed(sm - av) + ')' : '');
+    var h = nums.map(function (n) { return ballHTML(n, rset.indexOf(n) !== -1 ? 'rare' : ''); }).join('');
+    if (bonus !== null) h += ballHTML(bonus, 'bonus');
+    if (ex !== null) h += ballHTML(ex, 'extra');
+    $('balls').innerHTML = h;
+  }
+
+  function refresh() {
+    Array.prototype.forEach.call($('presets').children, function (b) { b.classList.toggle('on', !!state.preset && b.textContent === state.preset); });
+    var r = buildPool(), x = extraRange();
+    var useBonus = $('bonus').checked, need = state.count + (useBonus ? 1 : 0);
+    state.pool = r.pool;
+    var mu = getMust(); state.must = mu.list;
+    var free = r.pool.filter(function (v) { return mu.list.indexOf(v) === -1; }).length;
+    var info = $('info'), ok = true, dup = $('dup').checked;
+    info.className = 'info';
+    if (r.error) { info.textContent = r.error; info.classList.add('warn'); ok = false; }
+    else if (mu.error) { info.textContent = mu.error; info.classList.add('warn'); ok = false; }
+    else if (!r.pool.length) { info.textContent = 'Không còn số nào thỏa các bộ lọc. Hãy nới lỏng bộ lọc.'; info.classList.add('warn'); ok = false; }
+    else if (!dup && free < need - mu.list.length) {
+      info.innerHTML = 'Chỉ còn <strong>' + fmt(r.pool.length) + '</strong> số hợp lệ, ít hơn ' + need + ' số cần quay' + (useBonus ? ' (gồm số bonus)' : '') + '. Giảm số lượng hoặc bật cho phép trùng số.';
+      info.classList.add('warn'); ok = false;
+    } else if (x && x.error) { info.textContent = x.error; info.classList.add('warn'); ok = false; }
+    else {
+      var msg = '<strong>' + fmt(r.pool.length) + '</strong> số hợp lệ';
+      if (mu.list.length) msg += ' · có sẵn ' + mu.list.join(', ');
+      if (useBonus) msg += ' + 1 bonus';
+      if (x) msg += ' · số riêng ' + x.min + '–' + x.max;
+      info.innerHTML = msg;
+    }
+    $('sf-opts').hidden = !$('sf-game').value;
+    $('extra-range').hidden = !$('extra').checked;
+    $('extra-hint').hidden = !$('extra').checked;
+    $('bonus-hint').hidden = !useBonus;
+    $('roll').disabled = !ok || state.rolling;
+    if (!state.rolling && !state.last.length) renderEmpty();
+  }
+
+  /* ---------- Quay ---------- */
+  function roll() {
+    if (state.rolling || $('roll').disabled) return;
+    var pool = state.pool, count = state.count, x = extraRange(), useBonus = $('bonus').checked;
+    function gen() {
+      var must = state.must || [], nf = count - must.length;
+      var rest = $('dup').checked ? pool : pool.filter(function (v) { return must.indexOf(v) === -1; });
+      var raw = pickRaw(rest, nf + (useBonus ? 1 : 0), $('dup').checked);
+      var mn = must.concat(raw.slice(0, nf));
+      var bn = useBonus ? raw[nf] : null;
+      if (must.length && !$('sort').checked) mn = pickRaw(mn, mn.length, false);
+      if ($('sort').checked) mn.sort(function (a, b) { return a - b; });
+      return { main: mn, bonus: bn, ex: x ? x.min + randInt(x.max - x.min + 1) : null };
+    }
+    var smin = parseInt($('sum-min').value, 10), smax = parseInt($('sum-max').value, 10), pend = [], j, tries, tk;
+    var dev = parseFloat($('sum-dev').value), avs = state.preset && state.preset !== 'Daily Keno' && GAMES.indexOf(state.preset) !== -1 ? realAvgFor(state.preset, parseInt($('max').value, 10)) : null;
+    if (dev > 0 && avs !== null) {
+      var dlo = Math.ceil(avs - dev), dhi = Math.floor(avs + dev);
+      smin = isNaN(smin) ? dlo : Math.max(smin, dlo); smax = isNaN(smax) ? dhi : Math.min(smax, dhi);
+    }
+    function sumOk(t) {
+      var sm = t.main.reduce(function (a, b) { return a + b; }, 0);
+      return !(smin > sm) && !(smax < sm);
+    }
+    for (j = 0; j < state.nt; j++) {
+      for (tries = 0, tk = null; tries < 3000; tries++) { tk = gen(); if (sumOk(tk)) break; tk = null; }
+      if (!tk) {
+        var inf = $('info'); inf.textContent = 'Không tạo được vé có tổng từ ' + (isNaN(smin) ? '...' : smin) + ' đến ' + (isNaN(smax) ? '...' : smax) + '. Hãy nới khoảng tổng hoặc bộ lọc.'; inf.className = 'info warn';
+        return;
+      }
+      pend.push(tk);
+    }
+    state.pending = pend;
+    var main = pend[0].main, bonus = pend[0].bonus, exVal = pend[0].ex;
+
+    var items = main.map(function (v) { return { v: v, k: '' }; });
+    if (bonus !== null) items.push({ v: bonus, k: 'bonus' });
+    if (exVal !== null) items.push({ v: exVal, k: 'extra' });
+    var total = items.length;
+
+    state.rollMeta = { g: state.preset || 'Tùy chỉnh', min: parseInt($('min').value, 10), max: parseInt($('max').value, 10), xmin: parseInt($('xmin').value, 10), xmax: parseInt($('xmax').value, 10) };
+    state.rolling = true; $('roll').disabled = true; $('copy').disabled = true;
+    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { finish(main, bonus, exVal); return; }
+
+    function flick(k) { return items[k].k === 'extra' ? x.min + randInt(x.max - x.min + 1) : pool[randInt(pool.length)]; }
+    var balls = '', i;
+    for (i = 0; i < total; i++) balls += ballHTML(flick(i), 'spin ' + items[i].k);
+    $('balls').innerHTML = balls;
+    var els = $('balls').children, start = Date.now();
+    var locked = new Array(total).fill(false);
+    var timer = setInterval(function () {
+      var t = Date.now() - start, left = 0;
+      for (var k = 0; k < total; k++) {
+        if (locked[k]) continue;
+        if (t >= 600 + k * 170) {
+          locked[k] = true;
+          sfx.tick(k);
+          els[k].textContent = items[k].v;
+          els[k].className = 'ball locked ' + items[k].k + (String(items[k].v).length > 3 ? ' long' : '');
+        } else {
+          els[k].textContent = flick(k);
+          left++;
+        }
+      }
+      if (!left) { clearInterval(timer); finish(main, bonus, exVal); }
+    }, 70);
+  }
+
+  function finish(main, bonus, exVal) {
+    state.rolling = false;
+    state.last = main; state.lastBonus = bonus; state.lastExtra = exVal;
+    renderResult(main, bonus, exVal);
+    $('copy').disabled = false;
+    $('sr').textContent = 'Kết quả: ' + main.join(', ') + (bonus !== null ? '. Số bonus: ' + bonus : '') + (exVal !== null ? '. Số riêng: ' + exVal : '');
+    var m = state.rollMeta;
+    var rec = { t: Date.now(), g: m.g, min: m.min, max: m.max, n: main, b: bonus, x: exVal };
+    if (exVal !== null) { rec.xmin = m.xmin; rec.xmax = m.xmax; }
+    store.add(rec);
+    sfx.done();
+    state.tk = state.pending.slice();
+    state.tk.slice(1).forEach(function (t) {
+      var r2 = { t: Date.now(), g: m.g, min: m.min, max: m.max, n: t.main, b: t.bonus, x: t.ex };
+      if (t.ex !== null) { r2.xmin = m.xmin; r2.xmax = m.xmax; }
+      store.add(r2);
+    });
+    renderTickets();
+    computeSeed(); renderSeed(); computeKp(); renderKp();
+    $('chk-last').disabled = false;
+    refresh();
+  }
+  function tkChips(t, rset) {
+    rset = rset || [];
+    return t.main.map(function (n) { return '<span class="chip' + (rset.indexOf(n) !== -1 ? ' rare' : '') + '">' + Number(n) + '</span>'; }).join('') +
+      (t.bonus !== null ? '<span class="chip bonus">' + Number(t.bonus) + '</span>' : '') +
+      (t.ex !== null ? '<span class="chip extra">' + Number(t.ex) + '</span>' : '');
+  }
+
+  /* ---------- Dãy từ 3 số gốc ---------- */
+  var SEED_GAMES = ['Lotto Max', 'Lotto 6/49', 'Ontario 49', 'Lottario', 'Daily Grand'];
+  function consPairs(a) { var s = a.slice().sort(function (x, y) { return x - y; }), c = 0, i; for (i = 1; i < s.length; i++) if (s[i] - s[i - 1] === 1) c++; return c; }
+  function parseNums(s, mn, mx) { var out = []; (String(s).match(/\d+/g) || []).forEach(function (x) { x = +x; if (x >= mn && x <= mx && out.indexOf(x) === -1) out.push(x); }); return out; }
+  function pickRand(arr, n) { var a = arr.slice(), r = [], i; for (i = 0; i < n && a.length; i++) r.push(a.splice(randInt(a.length), 1)[0]); return r; }
+  function computeSeed() {
+    var m = state.rollMeta, pend = state.pending || [];
+    state.seed = null;
+    if (!m || SEED_GAMES.indexOf(m.g) === -1 || pend.length < 5) return;
+    var draws = realList().filter(function (r) { return r.g === m.g && r.n && r.n.length && r.max === m.max; }).sort(function (a, b) { return b.t - a.t; });
+    if (draws.length < 10) return;
+    var N = draws.length, k = draws[0].n.length, mn = m.min, mx = m.max, range = mx - mn + 1, pool = [], v;
+    var custom = parseNums($('seed-custom').value, mn, mx);
+    pend.forEach(function (tk) { pool = pool.concat(tk.main); if (tk.bonus !== null && tk.bonus !== undefined) pool.push(tk.bonus); });
+    pool = pool.concat(custom).filter(function (x, i2, a) { return a.indexOf(x) === i2; });
+    if (pool.length < 4) return;
+    var cnt = {}, cp = {}, sums = [], pairs = [], sets = [], seen = {};
+    draws.forEach(function (r, di) {
+      r.n.forEach(function (x) { if (seen[x] === undefined) seen[x] = di; });
+      var s = r.n.slice().sort(function (a, b) { return a - b; }), sum = 0, c = 0, j;
+      s.forEach(function (x) { cnt[x] = (cnt[x] || 0) + 1; sum += x; });
+      for (j = 1; j < s.length; j++) if (s[j] - s[j - 1] === 1) { c++; cp[s[j]] = (cp[s[j]] || 0) + 1; cp[s[j - 1]] = (cp[s[j - 1]] || 0) + 1; }
+      sums.push(sum); pairs.push(c); sets.push(r.n);
+    });
+    var avgS = sums.reduce(function (a, b) { return a + b; }, 0) / N, sd = Math.sqrt(sums.reduce(function (a, b) { return a + (b - avgS) * (b - avgS); }, 0) / N), avgP = pairs.reduce(function (a, b) { return a + b; }, 0) / N;
+    var meanC = N * k / range;
+    function gp(x) { return seen[x] === undefined ? N : seen[x]; }
+    var rs = pool.map(function (x) { return { v: x, c: cnt[x] || 0, cp: cp[x] || 0, gap: gp(x) }; });
+    function top3(cmp) { return rs.slice().sort(cmp).slice(0, 3); }
+    var byHi = top3(function (a, b) { return b.c - a.c || a.v - b.v; }), byLo = top3(function (a, b) { return a.c - b.c || a.v - b.v; });
+    var byMid = top3(function (a, b) { return Math.abs(a.c - meanC) - Math.abs(b.c - meanC) || a.v - b.v; });
+    var byCp = top3(function (a, b) { return b.cp - a.cp || a.v - b.v; });
+    var mixed = [byHi[0], byLo[0], byMid.filter(function (x) { return x.v !== byHi[0].v && x.v !== byLo[0].v; })[0]];
+    var rr = rareOf(pool, m.g, m.max), triple = rr ? rr.trips[0].n.map(function (x) { return { v: x, c: cnt[x] || 0, cp: cp[x] || 0, gap: gp(x) }; }) : null;
+    var byGap = top3(function (a, b) { return b.gap - a.gap || a.c - b.c || a.v - b.v; });
+    /* 3 số liên tiếp (n, n+1, n+2) chưa từng cùng ra trong kỳ thật */
+    function runCands(from) {
+      var out = [], x;
+      for (x = mn; x + 2 <= mx; x++) {
+        if (from && (from.indexOf(x) === -1 || from.indexOf(x + 1) === -1 || from.indexOf(x + 2) === -1)) continue;
+        var co3 = sets.filter(function (s) { return s.indexOf(x) !== -1 && s.indexOf(x + 1) !== -1 && s.indexOf(x + 2) !== -1; }).length;
+        if (co3) continue;
+        out.push({ x: x, sc: (cnt[x] || 0) + (cnt[x + 1] || 0) + (cnt[x + 2] || 0), gap: gp(x) + gp(x + 1) + gp(x + 2) });
+      }
+      return out.sort(function (a, b) { return a.sc - b.sc || b.gap - a.gap || a.x - b.x; });
+    }
+    var rc = runCands(pool), runFromPool = rc.length > 0;
+    if (!rc.length) rc = runCands(null);
+    var run = rc.length ? [0, 1, 2].map(function (d) { var x = rc[0].x + d; return { v: x, c: cnt[x] || 0, cp: cp[x] || 0, gap: gp(x) }; }) : null;
+    var defs = [['hi', byHi], ['lo', byLo], ['mid', byMid], ['cp', byCp], ['mix', mixed], ['gap', byGap]];
+    if (triple) defs.push(['tri', triple]);
+    if (run) defs.push(['run', run]);
+    var relaxAny = 0;
+    function gen(sv, want) {
+      var baseP = Math.max(avgP, consPairs(sv));
+      var others = [], found = [], keys = {}, tries = 0, relax = 0, x;
+      for (x = mn; x <= mx; x++) if (sv.indexOf(x) === -1) others.push(x);
+      function ok(a, lvl) {
+        var s = a.reduce(function (p, q) { return p + q; }, 0), o = a.filter(function (z) { return z % 2; }).length;
+        return Math.abs(s - avgS) <= sd * (lvl > 1 ? 1.5 : 1) && (lvl > 0 || Math.abs(consPairs(a) - baseP) <= 0.75) && Math.abs(o - k / 2) <= (lvl > 1 ? 2 : 1);
+      }
+      while (found.length < want && tries < 30000) {
+        tries++; relax = tries > 20000 ? 2 : tries > 10000 ? 1 : 0;
+        var a = sv.concat(pickRand(others, k - 3)), key = a.slice().sort(function (p, q) { return p - q; }).join(',');
+        if (keys[key] || !ok(a, relax)) continue;
+        keys[key] = 1; found.push(a.slice().sort(function (p, q) { return p - q; }));
+      }
+      if (relax) relaxAny = 1;
+      return found.sort(function (p, q) { return Math.abs(p.reduce(function (s, z) { return s + z; }, 0) - avgS) - Math.abs(q.reduce(function (s, z) { return s + z; }, 0) - avgS); });
+    }
+    var groups = defs.map(function (d) {
+      var sv = d[1].map(function (x) { return x.v; }), co = sets.filter(function (s) { return sv.every(function (z) { return s.indexOf(z) !== -1; }); }).length;
+      return { key: d[0], seeds: d[1], co: co, tickets: gen(sv, 3), outPool: d[0] === 'run' && !runFromPool };
+    });
+    var tp = pend.map(function (tk) { return consPairs(tk.main); }), tAvgP = tp.reduce(function (a, b) { return a + b; }, 0) / tp.length;
+    state.seed = { g: m.g, N: N, k: k, groups: groups, avgS: avgS, sd: sd, avgP: avgP, tAvgP: tAvgP, nTk: pend.length, nPool: pool.length, custom: custom, relax: relaxAny };
+  }
+  function renderSeed() {
+    var card = $('seed-card'), sd = state.seed, rm = state.rollMeta, pend = state.pending || [];
+    var eligible = rm && SEED_GAMES.indexOf(rm.g) !== -1 && state.last && state.last.length;
+    card.hidden = !eligible;
+    if (!eligible) return;
+    if (!sd) { $('seed-hint').textContent = pend.length < 5 ? L('Quay từ 5 vé trở lên (chọn 5 hoặc 10 ở "Số vé quay một lần") để tìm các bộ 3 số gốc và dãy phù hợp.', 'Roll 5 or more tickets (choose 5 or 10 under "Tickets per roll") to find seed triples and matching tickets.') : L('Chưa đủ dữ liệu thật để tính.', 'Not enough real data to calculate.'); $('seed-out').innerHTML = ''; $('seed-go').disabled = true; $('seed-copy').disabled = true; return; }
+    $('seed-go').disabled = false; $('seed-copy').disabled = false;
+    var pc = function (x) { return fnum(x * 100, 1) + '%'; };
+    function gpOut() { return sd.groups.some(function (g) { return g.outPool; }); }
+    var nm = { hi: [L('Tỷ lệ trùng cao nhất', 'Highest match rate'), L('3 số ra nhiều kỳ nhất', 'The 3 most drawn numbers')], lo: [L('Xảy ra ít nhất', 'Rarest'), L('3 số ra ít kỳ nhất', 'The 3 least drawn numbers')], mid: [L('Xảy ra trung bình', 'Average frequency'), L('3 số có số lần ra gần mức trung bình', '3 numbers closest to the average count')], cp: [L('Hay nằm cặp liên tiếp', 'Often in consecutive pairs'), L('3 số hay nằm trong cặp số liền kề nhất', '3 numbers most often in a consecutive pair')], mix: [L('Hỗn hợp', 'Mixed'), L('1 số trùng cao + 1 số ít ra + 1 số trung bình', '1 high + 1 rare + 1 average')], gap: [L('Vắng lâu nhất', 'Longest absent'), L('3 số lâu chưa ra nhất trong kỳ thật', 'The 3 numbers absent longest from the real draws')], run: [L('3 số liên tiếp chưa xảy ra', 'Consecutive triple never seen'), L('3 số liên tiếp (n, n+1, n+2) chưa từng cùng ra trong kỳ thật' + (gpOut() ? ', chọn ngoài nhóm số của bạn vì trong nhóm không có' : ''), 'Three consecutive numbers (n, n+1, n+2) that never came up together' + (gpOut() ? ', picked outside your numbers because none in the pool qualified' : ''))], tri: [L('Bộ ít cùng ra', 'Rarely together'), L('Bộ 3 số chưa từng cùng ra, tỷ lệ thấp nhất', 'Triple that never came up together, lowest rate')] };
+    $('seed-hint').textContent = L('Từ ' + sd.nTk + ' vé' + (sd.custom.length ? ' + dãy tự chọn' : '') + ' (' + sd.nPool + ' số khác nhau) so với ' + sd.N + ' kỳ thật. ' + sd.groups.length + ' loại bộ 3 số gốc, mỗi loại tìm 3 dãy. "Vắng" = số kỳ kể từ lần ra gần nhất.', 'From ' + sd.nTk + ' tickets' + (sd.custom.length ? ' + your own set' : '') + ' (' + sd.nPool + ' distinct numbers) vs ' + sd.N + ' real draws. ' + sd.groups.length + ' kinds of seed triples, 3 sets each. "Absent" = draws since it last came up.');
+    var h = '<p class="hint">' + L('Cặp số liền kề: vé của bạn TB ' + fnum(sd.tAvgP, 2) + '/vé, kỳ thật TB ' + fnum(sd.avgP, 2) + '/kỳ. Tổng kỳ thật TB ' + fnum(sd.avgS, 1) + ' ± ' + fnum(sd.sd, 1) + '.', 'Consecutive pairs: your tickets avg ' + fnum(sd.tAvgP, 2) + ' per ticket, real draws avg ' + fnum(sd.avgP, 2) + '. Real sum avg ' + fnum(sd.avgS, 1) + ' ± ' + fnum(sd.sd, 1) + '.') + '</p>';
+    sd.groups.forEach(function (gp, gi) {
+      var sv = gp.seeds.map(function (s) { return s.v; });
+      h += '<details class="sd-grp"><summary><b>' + (gi + 1) + '. ' + nm[gp.key][0] + '</b> ' + sv.map(function (x) { return '<span class="chip seed">' + x + '</span>'; }).join(' ') + '</summary>'
+        + '<p class="hint">' + nm[gp.key][1] + '. ' + L('Mỗi số: ', 'Each: ') + gp.seeds.map(function (s) { return s.v + ' (' + s.c + '/' + sd.N + ' ' + pc(s.c / sd.N) + L(', liền kề ', ', adjacent ') + s.cp + L(', vắng ', ', absent ') + s.gap + ')'; }).join(' · ') + L('. Cùng ra: ', '. Together: ') + gp.co + '/' + sd.N + '.</p>';
+      h += gp.tickets.length ? '<ul class="sd-list">' + gp.tickets.map(function (a, i) {
+        var sum = a.reduce(function (x, y) { return x + y; }, 0), od = a.filter(function (x) { return x % 2; }).length;
+        return '<li><span class="when">' + L('Dãy ', 'Set ') + (gi + 1) + '.' + (i + 1) + '</span>' + a.map(function (x) { return '<span class="chip' + (sv.indexOf(x) !== -1 ? ' seed' : '') + '">' + x + '</span>'; }).join('')
+          + '<span class="dsum">' + L('Tổng ', 'Sum ') + sum + ' (' + L('chênh ', 'diff ') + signed(sum - sd.avgS) + L(') · cặp liền kề ', ') · consecutive pairs ') + consPairs(a) + L(' · lẻ ', ' · odd ') + od + '/' + a.length + '</span></li>';
+      }).join('') + '</ul>' : '<p class="empty-note">' + L('Không tìm được dãy phù hợp.', 'No matching set found.') + '</p>';
+      h += '</details>';
+    });
+    if (sd.relax) h += '<p class="hint">' + L('Một số dãy đã nới điều kiện (tổng, chẵn lẻ) để đủ dãy.', 'Some sets relaxed the conditions (sum, odd/even) to be filled.') + '</p>';
+    $('seed-out').innerHTML = h;
+  }
+  $('seed-go').addEventListener('click', function () { computeSeed(); renderSeed(); });
+  $('seed-custom').addEventListener('change', function () { computeSeed(); renderSeed(); });
+  $('seed-copy').addEventListener('click', function () {
+    var sd = state.seed; if (!sd) return;
+    var txt = sd.groups.map(function (gp) { return '# ' + gp.seeds.map(function (s) { return s.v; }).join(' ') + '\n' + gp.tickets.map(function (a) { return a.join(' '); }).join('\n'); }).join('\n'), b = $('seed-copy');
+    function done() { var o = b.textContent; b.textContent = L('Đã chép', 'Copied'); setTimeout(function () { b.textContent = o; }, 1200); }
+    try { navigator.clipboard.writeText(txt).then(done, done); } catch (e) { done(); }
+  });
+  /* ---------- Keno / Pick 3 / Pick 4: phân tích riêng ---------- */
+  function kpGame() { var m = state.rollMeta; return m && (m.g === 'Daily Keno' || PICK[m.g]) ? m.g : null; }
+  function sigOf(a) { var c = {}; a.forEach(function (d) { c[d] = (c[d] || 0) + 1; }); return Object.keys(c).map(function (x) { return c[x]; }).sort(function (p, q) { return q - p; }).join('-'); }
+  function permsOf(a) {
+    var out = [];
+    (function rec(cur, rest) { if (!rest.length) { out.push(cur); return; } var sn = {}; rest.forEach(function (v, i) { if (sn[v]) return; sn[v] = 1; rec(cur.concat(v), rest.slice(0, i).concat(rest.slice(i + 1))); }); })([], a);
+    return out;
+  }
+  function kpDate(r) { return (r.d ? r.d.split('-').reverse().slice(0, 2).join('/') : '') + ' ' + (r.s === 'mid' ? L('trưa', 'mid') : r.s === 'eve' ? L('tối', 'eve') : ''); }
+  function computeKp() {
+    var g = kpGame(), pend = state.pending || [];
+    state.kp = null;
+    if (!g || !pend.length) return;
+    var keno = g === 'Daily Keno', pk = PICK[g] || 0;
+    var draws = realList().filter(function (r) { return r.g === g && r.n && r.n.length; }).sort(function (a, b) { return b.t - a.t; }), N = draws.length;
+    if (N < 6) return;
+    var mn = keno ? 1 : 0, mx = keno ? 70 : 9, range = mx - mn + 1, kd = draws[0].n.length, kt = pend[0].main.length, i, x;
+    var cnt = {}, cp = {}, seen = {}, sets = [], sums = [], pos = [];
+    for (i = 0; i < pk; i++) pos.push({});
+    draws.forEach(function (r, di) {
+      var s = r.n.slice().sort(function (a, b) { return a - b; }), sum = 0, j, o = {};
+      r.n.forEach(function (v, j2) { cnt[v] = (cnt[v] || 0) + 1; sum += v; o[v] = 1; if (seen[v] === undefined) seen[v] = di; if (pk) pos[j2][v] = (pos[j2][v] || 0) + 1; });
+      if (keno) for (j = 1; j < s.length; j++) if (s[j] - s[j - 1] === 1) { cp[s[j]] = (cp[s[j]] || 0) + 1; cp[s[j - 1]] = (cp[s[j - 1]] || 0) + 1; }
+      sets.push(o); sums.push(sum);
+    });
+    var avgS = sums.reduce(function (a, b) { return a + b; }, 0) / N;
+    var tMean = keno ? kt * avgS / kd : avgS, tSd = keno ? Math.sqrt(kt * (range * range - 1) / 12 * (range - kt) / (range - 1)) : Math.sqrt(pk * 8.25);
+    var kp = { g: g, keno: keno, pk: pk, N: N, kt: kt, kd: kd, mn: mn, mx: mx, range: range, draws: draws, pos: pos, cnt: cnt, avgS: avgS, tMean: tMean, tSd: tSd, nTk: pend.length, groups: null, custom: [], nPool: 0, relax: 0 };
+    var custom = [];
+    String($('kp-custom').value).replace(pk ? /\d/g : /\d+/g, function (m0) { var v = +m0; if (v >= mn && v <= mx && custom.indexOf(v) === -1) custom.push(v); return m0; });
+    var pool = [];
+    pend.forEach(function (tk) { tk.main.forEach(function (v) { if (pool.indexOf(v) === -1) pool.push(v); }); });
+    custom.forEach(function (v) { if (pool.indexOf(v) === -1) pool.push(v); });
+    if (pool.length < 3 && pk) { pool = []; for (x = mn; x <= mx; x++) pool.push(x); }
+    kp.custom = custom; kp.nPool = pool.length;
+    state.kp = kp;
+    if (pend.length < 5 || pool.length < 4 || kt < 3) return;
+    var meanC = N * kd / range;
+    function gp(v) { return seen[v] === undefined ? N : seen[v]; }
+    var rs = pool.map(function (v) { return { v: v, c: cnt[v] || 0, cp: cp[v] || 0, gap: gp(v) }; });
+    function top3(cmp) { return rs.slice().sort(cmp).slice(0, 3); }
+    var byHi = top3(function (a, b) { return b.c - a.c || a.v - b.v; }), byLo = top3(function (a, b) { return a.c - b.c || a.v - b.v; });
+    var byMid = top3(function (a, b) { return Math.abs(a.c - meanC) - Math.abs(b.c - meanC) || a.v - b.v; });
+    var byGap = top3(function (a, b) { return b.gap - a.gap || a.c - b.c || a.v - b.v; });
+    var byCp = top3(function (a, b) { return b.cp - a.cp || a.v - b.v; });
+    var mixed = [byHi[0], byLo[0], byMid.filter(function (z) { return z.v !== byHi[0].v && z.v !== byLo[0].v; })[0] || byMid[0]];
+    function mk(v) { return { v: v, c: cnt[v] || 0, cp: cp[v] || 0, gap: gp(v) }; }
+    function co3(t) { return sets.filter(function (s) { return s[t[0]] && s[t[1]] && s[t[2]]; }).length; }
+    var best = null, a1, b1, c1;
+    for (a1 = 0; a1 < pool.length; a1++) for (b1 = a1 + 1; b1 < pool.length; b1++) for (c1 = b1 + 1; c1 < pool.length; c1++) {
+      var t3 = [pool[a1], pool[b1], pool[c1]], co = co3(t3), sc = (cnt[t3[0]] || 0) + (cnt[t3[1]] || 0) + (cnt[t3[2]] || 0);
+      if (!best || co < best.co || (co === best.co && sc < best.sc)) best = { t: t3, co: co, sc: sc };
+    }
+    function runCands(from) {
+      var out = [];
+      for (x = mn; x + 2 <= mx; x++) {
+        if (from && (from.indexOf(x) === -1 || from.indexOf(x + 1) === -1 || from.indexOf(x + 2) === -1)) continue;
+        if (co3([x, x + 1, x + 2])) continue;
+        out.push({ x: x, sc: (cnt[x] || 0) + (cnt[x + 1] || 0) + (cnt[x + 2] || 0), gap: gp(x) + gp(x + 1) + gp(x + 2) });
+      }
+      return out.sort(function (a, b) { return a.sc - b.sc || b.gap - a.gap || a.x - b.x; });
+    }
+    var rc = runCands(pool), runIn = rc.length > 0;
+    if (!rc.length) rc = runCands(null);
+    var defs = [['hi', byHi], ['lo', byLo], ['mid', byMid]];
+    if (keno) defs.push(['cp', byCp]);
+    defs.push(['mix', mixed], ['gap', byGap]);
+    if (pk) defs.push(['pos', [0, 1, 2].map(function (p) { var bd = 0, bc = -1; for (x = 0; x <= 9; x++) if ((pos[p][x] || 0) > bc) { bc = pos[p][x] || 0; bd = x; } return mk(bd); })]);
+    if (best) defs.push(['tri', best.t.map(mk)]);
+    if (rc.length) defs.push(['run', [0, 1, 2].map(function (d) { return mk(rc[0].x + d); })]);
+    function bestArr(a) { var ps = permsOf(a), bb = null, bs = -1; ps.forEach(function (p) { var s = 0; p.forEach(function (d, ii) { s += pos[ii][d] || 0; }); if (s > bs) { bs = s; bb = p; } }); return { st: bb, np: ps.length }; }
+    var relaxAny = 0;
+    function genKeno(sv, want) {
+      var others = [], found = [], keys = {}, tries = 0, relax = 0;
+      for (x = mn; x <= mx; x++) if (sv.indexOf(x) === -1) others.push(x);
+      function ok(a, lvl) {
+        var s = a.reduce(function (p, q) { return p + q; }, 0), o = a.filter(function (z) { return z % 2; }).length, dec = {}, mxd = 0;
+        a.forEach(function (z) { var d = Math.floor((z - 1) / 10); dec[d] = (dec[d] || 0) + 1; if (dec[d] > mxd) mxd = dec[d]; });
+        return Math.abs(s - tMean) <= tSd * (lvl > 1 ? 1.5 : 1) && Math.abs(o - kt / 2) <= (lvl > 1 ? 2 : 1) && mxd <= Math.max(3, Math.ceil(kt / 3));
+      }
+      while (found.length < want && tries < 30000) {
+        tries++; relax = tries > 20000 ? 2 : tries > 10000 ? 1 : 0;
+        var a = sv.concat(pickRand(others, kt - 3)), key = a.slice().sort(function (p, q) { return p - q; }).join(',');
+        if (keys[key] || !ok(a, relax)) continue;
+        keys[key] = 1; found.push(a.slice().sort(function (p, q) { return p - q; }));
+      }
+      if (relax) relaxAny = 1;
+      return found.sort(function (p, q) { return Math.abs(sumOf(p) - tMean) - Math.abs(sumOf(q) - tMean); }).map(function (a) { return { a: a, sum: sumOf(a) }; });
+    }
+    function genPick(sv) {
+      var cands = [];
+      if (pk === 3) cands.push(sv.slice()); else { for (x = 0; x <= 9; x++) cands.push(sv.concat(x)); cands.sort(function (p, q) { return Math.abs(sumOf(p) - avgS) - Math.abs(sumOf(q) - avgS); }); }
+      var keys = {}, out = [];
+      cands.forEach(function (a) { var s = a.slice().sort(function (p, q) { return p - q; }), key = s.join(''); if (keys[key] || out.length >= 3) return; keys[key] = 1; var ba = bestArr(s); out.push({ a: s, st: ba.st, np: ba.np, sum: sumOf(s) }); });
+      return out;
+    }
+    kp.groups = defs.map(function (d) {
+      var sv = d[1].map(function (z) { return z.v; }), co = co3(sv);
+      return { key: d[0], seeds: d[1], co: co, tickets: pk ? genPick(sv) : genKeno(sv, 3), outPool: d[0] === 'run' && !runIn };
+    });
+    kp.relax = relaxAny;
+  }
+  function renderKp() {
+    var card = $('kp-card'), kp = state.kp, rm = state.rollMeta;
+    var eligible = rm && kpGame() && state.last && state.last.length;
+    card.hidden = !eligible;
+    if (!eligible) return;
+    if (!kp || kp.g !== rm.g) { $('kp-hint').textContent = L('Chưa đủ dữ liệu thật để phân tích (cần ít nhất 6 kỳ).', 'Not enough real data to analyze (at least 6 draws needed).'); $('kp-out').innerHTML = ''; $('kp-copy').disabled = true; return; }
+    $('kp-copy').disabled = !kp.groups;
+    var pend = state.pending || [], N = kp.N, keno = kp.keno, pk = kp.pk, draws = kp.draws;
+    var pc = function (v) { return fnum(v * 100, 1) + '%'; };
+    $('kp-hint').textContent = L('So với ' + N + ' kỳ thật của ' + kp.g + ' (có cả kỳ trưa và tối), từ ' + kp.nTk + ' vé vừa quay. Mẫu nhỏ nên chỉ để tham khảo, không dự đoán được kỳ sau.', 'Against ' + N + ' real ' + kp.g + ' draws (midday and evening), from the ' + kp.nTk + ' tickets just rolled. Small sample: for reference only, it cannot predict the next draw.');
+    function sec(title, body) { return '<details class="sd-grp"><summary><b>' + title + '</b></summary>' + body + '</details>'; }
+    function chips(a, sv) { return a.map(function (z) { return '<span class="chip' + (sv && sv.indexOf(z) !== -1 ? ' seed' : '') + '">' + z + '</span>'; }).join(''); }
+    function tbl(head, rows) { return '<div class="pg-tbl-wrap"><table class="pg-tbl"><tr>' + head.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</table></div>'; }
+    var out = '';
+    /* 1. Bộ 3 số gốc */
+    var nm = { hi: [L('Trùng cao nhất', 'Highest match rate'), L('3 ' + (pk ? 'chữ số' : 'số') + ' ra nhiều nhất', 'The 3 most drawn')], lo: [L('Ra ít nhất', 'Rarest'), L('3 ' + (pk ? 'chữ số' : 'số') + ' ra ít nhất', 'The 3 least drawn')], mid: [L('Trung bình', 'Average'), L('3 ' + (pk ? 'chữ số' : 'số') + ' có số lần ra gần mức trung bình', 'Closest to the average count')], cp: [L('Hay nằm cặp liền kề', 'Often in consecutive pairs'), L('3 số hay nằm trong cặp liền kề nhất', '3 numbers most often in a consecutive pair')], mix: [L('Hỗn hợp', 'Mixed'), L('1 ra nhiều + 1 ra ít + 1 trung bình', '1 high + 1 rare + 1 average')], gap: [L('Vắng lâu nhất', 'Longest absent'), L('3 ' + (pk ? 'chữ số' : 'số') + ' lâu chưa ra nhất', 'The 3 absent longest')], pos: [L('Hay ra theo vị trí', 'Best by position'), L('chữ số hay ra nhất ở vị trí 1, 2, 3', 'most frequent digit at position 1, 2, 3')], tri: [L('Bộ ít cùng ra', 'Rarely together'), L('Bộ 3 ít cùng ra nhất trong kỳ thật, rồi tỷ lệ thấp', 'Triple with the fewest joint appearances, then lowest rate')], run: [L('3 liên tiếp chưa xảy ra', 'Consecutive triple never seen'), L('3 ' + (pk ? 'chữ số' : 'số') + ' liên tiếp (n, n+1, n+2) chưa từng cùng ra', 'n, n+1, n+2 never together')] };
+    if (!kp.groups) {
+      out += sec(L('1. Bộ 3 ' + (pk ? 'chữ số' : 'số') + ' gốc', '1. Seed triples'), '<p class="hint">' + (pend.length < 5 ? L('Quay từ 5 vé trở lên để tìm bộ 3 gốc và dãy phù hợp.', 'Roll 5 or more tickets to find seed triples and matching sets.') : L('Chưa đủ ' + (pk ? 'chữ số' : 'số') + ' khác nhau.', 'Not enough distinct values.')) + '</p>');
+    } else {
+      var sg = '<p class="hint">' + L('Tổng ' + (pk ? 'chữ số' : 'vé ' + kp.kt + ' số') + ' kỳ thật TB ' + fnum(keno ? kp.tMean : kp.avgS, 1) + ' ± ' + fnum(kp.tSd, 1) + '. ' + kp.groups.length + ' loại bộ 3 gốc.', 'Real ' + (pk ? 'digit' : 'ticket') + ' sum avg ' + fnum(keno ? kp.tMean : kp.avgS, 1) + ' ± ' + fnum(kp.tSd, 1) + '. ' + kp.groups.length + ' kinds of seed triples.') + '</p>';
+      kp.groups.forEach(function (gp, gi) {
+        var sv = gp.seeds.map(function (s) { return s.v; });
+        sg += '<details class="sd-grp"><summary><b>' + (gi + 1) + '. ' + nm[gp.key][0] + '</b> ' + chips(sv) + '</summary><p class="hint">' + nm[gp.key][1] + (gp.outPool ? L(' (chọn ngoài nhóm của bạn vì trong nhóm không có)', ' (outside your numbers, none in the pool qualified)') : '') + '. ' + gp.seeds.map(function (s) { return s.v + ' (' + s.c + L(' lần', ' times') + (keno ? L(', liền kề ', ', adjacent ') + s.cp : '') + L(', vắng ', ', absent ') + s.gap + ')'; }).join(' · ') + L('. Cùng ra: ', '. Together: ') + gp.co + '/' + N + '.</p>';
+        sg += gp.tickets.length ? '<ul class="sd-list">' + gp.tickets.map(function (t, i) {
+          if (pk) return '<li><span class="when">' + L('Dãy ', 'Set ') + (gi + 1) + '.' + (i + 1) + '</span>' + chips(t.a, sv) + '<span class="dsum">Box · ' + L('Straight gợi ý ', 'suggested Straight ') + t.st.join('') + (t.np > 1 ? ' (' + L('còn ' + (t.np - 1) + ' thứ tự', (t.np - 1) + ' more orders') + ')' : '') + L(' · tổng ', ' · sum ') + t.sum + '</span></li>';
+          return '<li><span class="when">' + L('Dãy ', 'Set ') + (gi + 1) + '.' + (i + 1) + '</span>' + chips(t.a, sv) + '<span class="dsum">' + L('Tổng ', 'Sum ') + t.sum + ' (' + L('chênh ', 'diff ') + signed(t.sum - kp.tMean) + ')</span></li>';
+        }).join('') + '</ul>' : '<p class="empty-note">' + L('Không tìm được dãy phù hợp.', 'No matching set found.') + '</p>';
+        sg += '</details>';
+      });
+      if (kp.relax) sg += '<p class="hint">' + L('Một số dãy đã nới điều kiện để đủ dãy.', 'Some sets relaxed the conditions.') + '</p>';
+      out += sec(L('1. Bộ 3 ' + (pk ? 'chữ số' : 'số') + ' gốc (' + kp.groups.length + ' loại)', '1. Seed triples (' + kp.groups.length + ' kinds)'), sg);
+    }
+    /* 2. Trưa và tối */
+    var mid = draws.filter(function (r) { return r.s === 'mid'; }), eve = draws.filter(function (r) { return r.s === 'eve'; }), sb = '';
+    if (mid.length < 3 || eve.length < 3) sb = '<p class="hint">' + L('Chưa đủ kỳ trưa và tối để so sánh.', 'Not enough midday and evening draws to compare.') + '</p>';
+    else {
+      var cm = {}, ce = {}, x2, chi = 0, used = 0, tm = mid.length * kp.kd, te = eve.length * kp.kd;
+      mid.forEach(function (r) { r.n.forEach(function (v) { cm[v] = (cm[v] || 0) + 1; }); }); eve.forEach(function (r) { r.n.forEach(function (v) { ce[v] = (ce[v] || 0) + 1; }); });
+      var nmN = keno ? mid.length : tm, neN = keno ? eve.length : te, rows = [];
+      for (x2 = kp.mn; x2 <= kp.mx; x2++) {
+        var a2 = cm[x2] || 0, b2 = ce[x2] || 0, r2 = (a2 + b2) / (nmN + neN);
+        rows.push({ v: x2, a: a2, b: b2, d: a2 / nmN - b2 / neN });
+        if (r2 > 0 && r2 < 1) { chi += Math.pow(a2 - nmN * r2, 2) / (nmN * r2 * (1 - r2)) + Math.pow(b2 - neN * r2, 2) / (neN * r2 * (1 - r2)) - 0; used++; }
+      }
+      chi = chi / 2 * 1; var pv = chiP(chi, Math.max(1, used - 1));
+      sb += '<p class="hint">' + L(mid.length + ' kỳ trưa, ' + eve.length + ' kỳ tối. Kiểm định chênh lệch: p = ' + (pv < 0.0001 ? '<0,0001' : fnum(pv, 2)) + (pv >= 0.05 ? ' (không khác biệt rõ, chênh lệch là ngẫu nhiên)' : ' (có khác biệt nhưng mẫu nhỏ, đừng tin quá)') + '.', mid.length + ' midday, ' + eve.length + ' evening draws. Difference test: p = ' + (pv < 0.0001 ? '<0.0001' : fnum(pv, 2)) + (pv >= 0.05 ? ' (no clear difference, just chance)' : ' (differs, but small sample)') + '.') + '</p>';
+      if (keno) {
+        var hm = rows.slice().sort(function (p, q) { return q.d - p.d || p.v - q.v; }).slice(0, 6), he = rows.slice().sort(function (p, q) { return p.d - q.d || p.v - q.v; }).slice(0, 6);
+        sb += tbl([L('Hay ra ở kỳ trưa', 'More at midday'), L('Hay ra ở kỳ tối', 'More at evening')], hm.map(function (r, i) { var e = he[i]; return ['<b>' + r.v + '</b> · ' + r.a + '/' + mid.length + ' ' + L('vs', 'vs') + ' ' + r.b + '/' + eve.length, '<b>' + e.v + '</b> · ' + e.b + '/' + eve.length + ' ' + L('vs', 'vs') + ' ' + e.a + '/' + mid.length]; }));
+      } else {
+        sb += tbl([L('Chữ số', 'Digit'), L('Trưa', 'Midday'), L('Tối', 'Evening')], rows.map(function (r) { return ['<b>' + r.v + '</b>', r.a + ' (' + pc(r.a / tm) + ')', r.b + ' (' + pc(r.b / te) + ')']; }));
+      }
+      var days = {}; draws.forEach(function (r) { days[r.d] = days[r.d] || {}; days[r.d][r.s] = r; });
+      var dl = Object.keys(days).filter(function (d) { return days[d].mid && days[d].eve; }), tot = 0, bx = 0;
+      dl.forEach(function (d) { var A = days[d].mid.n, B = days[d].eve.n; if (keno) tot += A.filter(function (v) { return B.indexOf(v) !== -1; }).length; else { A.forEach(function (v, i) { if (v === B[i]) tot++; }); if (A.slice().sort().join('') === B.slice().sort().join('')) bx++; } });
+      if (dl.length) sb += '<p class="hint">' + (keno ? L('Cùng một ngày, kỳ trưa và tối trùng trung bình ' + fnum(tot / dl.length, 1) + ' số (lý thuyết ' + fnum(kp.kd * kp.kd / kp.range, 1) + ').', 'Same day, midday and evening share ' + fnum(tot / dl.length, 1) + ' numbers on average (theory ' + fnum(kp.kd * kp.kd / kp.range, 1) + ').') : L('Cùng một ngày, trưa và tối trùng đúng vị trí trung bình ' + fnum(tot / dl.length, 2) + '/' + pk + ' chữ số (lý thuyết ' + fnum(pk / 10, 2) + '); cùng bộ Box: ' + bx + '/' + dl.length + ' ngày.', 'Same day, midday and evening match in position on ' + fnum(tot / dl.length, 2) + '/' + pk + ' digits on average (theory ' + fnum(pk / 10, 2) + '); same Box: ' + bx + '/' + dl.length + ' days.')) + '</p>';
+    }
+    out += sec(L('2. So sánh trưa và tối', '2. Midday vs evening'), sb);
+    /* 3. Lặp từ kỳ trước */
+    var rp = 0, rn = 0, i3;
+    for (i3 = 0; i3 + 1 < N; i3++) { var A3 = draws[i3].n, B3 = draws[i3 + 1].n; rn++; if (keno) rp += A3.filter(function (v) { return B3.indexOf(v) !== -1; }).length; else A3.forEach(function (v, j) { if (v === B3[j]) rp++; }); }
+    var thr3 = keno ? kp.kd * kp.kd / kp.range : pk / 10, last = draws[0], rb = '<p class="hint">' + L('Hai kỳ liên tiếp trùng trung bình ' + fnum(rp / rn, 2) + (keno ? ' số' : '/' + pk + ' chữ số cùng vị trí') + ' (lý thuyết ' + fnum(thr3, 2) + ', ' + rn + ' cặp kỳ). ', 'Consecutive draws share ' + fnum(rp / rn, 2) + (keno ? ' numbers' : '/' + pk + ' digits in the same position') + ' on average (theory ' + fnum(thr3, 2) + ', ' + rn + ' pairs). ') + L('Kỳ gần nhất (' + kpDate(last) + '): ', 'Latest draw (' + kpDate(last) + '): ') + '</p><p>' + chips(last.n) + '</p>';
+    var lr = pend.slice(0, 10).map(function (tk, i) { var h = keno ? tk.main.filter(function (v) { return last.n.indexOf(v) !== -1; }).length : tk.main.filter(function (v, j) { return v === last.n[j]; }).length; return [L('Vé ', 'Ticket ') + (i + 1), chips(tk.main, last.n), h + (keno ? '/' + tk.main.length : '/' + pk)]; });
+    rb += tbl([L('Vé', 'Ticket'), L('Dãy', 'Numbers'), L('Trùng kỳ gần nhất', 'Match latest draw')], lr) + '<p class="hint">' + L('Lý thuyết cho vé của bạn: ' + fnum(keno ? kp.kt * kp.kd / kp.range : pk / 10, 2) + '.', 'Theory for your tickets: ' + fnum(keno ? kp.kt * kp.kd / kp.range : pk / 10, 2) + '.') + '</p>';
+    out += sec(L('3. Lặp lại từ kỳ trước', '3. Repeat from the previous draw'), rb);
+    /* 4. Keno: hàng chục. Pick: vị trí + cặp */
+    var db = '';
+    if (keno) {
+      var dc = [0, 0, 0, 0, 0, 0, 0], tc = [0, 0, 0, 0, 0, 0, 0];
+      draws.forEach(function (r) { r.n.forEach(function (v) { dc[Math.floor((v - 1) / 10)]++; }); });
+      pend.forEach(function (tk) { tk.main.forEach(function (v) { tc[Math.floor((v - 1) / 10)]++; }); });
+      db += '<p class="hint">' + L('Mỗi nhóm 10 số, lý thuyết ' + fnum(kp.kd / 7, 2) + ' bóng mỗi kỳ. Thanh = tỷ lệ bóng thật, vạch = lý thuyết.', 'Each group has 10 numbers, theory ' + fnum(kp.kd / 7, 2) + ' balls per draw. Bar = real share, tick = theory.') + '</p>';
+      dc.forEach(function (c, k) { db += pgRow((k * 10 + 1) + '–' + (k * 10 + 10), c / (N * kp.kd), 1 / 7, fnum(c / N, 2) + L('/kỳ · vé bạn ', '/draw · yours ') + fnum(tc[k] / pend.length, 2) + L('/vé', '/ticket')); });
+      out += sec(L('4. Bản đồ theo hàng chục', '4. Decade map'), db);
+    } else {
+      var hd = [L('Chữ số', 'Digit')], pr = [], d2;
+      for (i3 = 0; i3 < pk; i3++) hd.push(L('Vị trí ', 'Pos ') + (i3 + 1));
+      for (d2 = 0; d2 <= 9; d2++) { (function (dd) { var row = ['<b>' + dd + '</b>']; for (var p2 = 0; p2 < pk; p2++) { var c2 = kp.pos[p2][dd] || 0, mxp = 0; for (var q = 0; q <= 9; q++) if ((kp.pos[p2][q] || 0) > mxp) mxp = kp.pos[p2][q]; row.push(c2 === mxp && mxp ? '<b>' + c2 + '</b> ★' : c2); } pr.push(row); })(d2); }
+      db += '<p class="hint">' + L('Số lần mỗi chữ số ra ở từng vị trí (' + N + ' kỳ, lý thuyết ' + fnum(N / 10, 1) + '). ★ = hay ra nhất ở vị trí đó.', 'Times each digit came up at each position (' + N + ' draws, theory ' + fnum(N / 10, 1) + '). ★ = most frequent at that position.') + '</p>' + tbl(hd, pr);
+      var pf = {}, pl = {};
+      draws.forEach(function (r) { var f = r.n[0] + '' + r.n[1], l2 = r.n[pk - 2] + '' + r.n[pk - 1]; pf[f] = (pf[f] || 0) + 1; pl[l2] = (pl[l2] || 0) + 1; });
+      function topP(o) { return Object.keys(o).sort(function (p, q) { return o[q] - o[p] || (p < q ? -1 : 1); }).slice(0, 5).map(function (k) { return '<b>' + k + '</b> ×' + o[k]; }).join(' · '); }
+      db += '<p class="hint">' + L('Cặp 2 chữ số đầu hay ra: ', 'Most frequent first two digits: ') + topP(pf) + '<br>' + L('Cặp 2 chữ số cuối hay ra: ', 'Most frequent last two digits: ') + topP(pl) + '. ' + L('Có 100 cặp nên mỗi cặp lý thuyết ' + fnum(N / 100, 2) + ' lần.', 'There are 100 pairs, theory ' + fnum(N / 100, 2) + ' times each.') + '</p>';
+      out += sec(L('4. Chữ số theo vị trí và cặp', '4. Digits by position and pairs'), db);
+      /* 5. kiểu dãy (Pick) */
+      var pat = {}, tp = {}, ALL = Math.pow(10, pk), a, d, ii, kk;
+      draws.forEach(function (r) { var s = sigOf(r.n); pat[s] = (pat[s] || 0) + 1; });
+      pend.forEach(function (tk) { var s = sigOf(tk.main); tp[s] = (tp[s] || 0) + 1; });
+      var th = {};
+      for (kk = 0; kk < ALL; kk++) { a = []; for (d = 0, ii = kk; d < pk; d++, ii = Math.floor(ii / 10)) a.push(ii % 10); var s2 = sigOf(a); th[s2] = (th[s2] || 0) + 1 / ALL; }
+      var names = pk === 3 ? { '1-1-1': L('3 chữ số khác nhau', 'All different'), '2-1': L('1 cặp trùng', 'One pair'), '3': L('Cả 3 giống nhau', 'Triple') } : { '1-1-1-1': L('4 chữ số khác nhau', 'All different'), '2-1-1': L('1 cặp trùng', 'One pair'), '2-2': L('2 cặp trùng', 'Two pairs'), '3-1': L('3 chữ số giống nhau', 'Three alike'), '4': L('Cả 4 giống nhau', 'Four alike') };
+      var pb = '<p class="hint">' + L('Thanh = kỳ thật, vạch = lý thuyết. Cuối dòng là vé của bạn.', 'Bar = real draws, tick = theory. Your tickets at the end of the line.') + '</p>';
+      Object.keys(th).sort(function (p, q) { return th[q] - th[p]; }).forEach(function (k) { var ob = (pat[k] || 0) / N; pb += pgRow(names[k] || k, ob, th[k], fnum(ob * 100) + '% · ' + L('lý thuyết ', 'theory ') + fnum(th[k] * 100, 1) + '% · ' + L('vé bạn ', 'yours ') + (tp[k] || 0) + '/' + pend.length); });
+      out += sec(L('5. Kiểu dãy chữ số', '5. Digit pattern'), pb);
+    }
+    /* Kiểm tra vé */
+    var ck = '';
+    if (keno) {
+      var thr = Math.min(5, kp.kt);
+      ck += '<p class="hint">' + L('Số trùng với 20 số mỗi kỳ thật. Lý thuyết TB ' + fnum(kp.kt * kp.kd / kp.range, 2) + '/kỳ. Đếm kỳ trùng từ ' + thr + ' số trở lên.', 'Hits against the 20 numbers of each real draw. Theory avg ' + fnum(kp.kt * kp.kd / kp.range, 2) + ' per draw. Counting draws with ' + thr + '+ hits.') + '</p>';
+      ck += tbl([L('Vé', 'Ticket'), L('Trùng cao nhất', 'Best hit'), L('Kỳ ≥ ' + thr, 'Draws ≥ ' + thr), L('TB', 'Avg')], pend.slice(0, 10).map(function (tk, i) { var best = -1, bd = null, ge = 0, tot = 0; draws.forEach(function (r) { var h = tk.main.filter(function (v) { return r.n.indexOf(v) !== -1; }).length; tot += h; if (h > best) { best = h; bd = r; } if (h >= thr) ge++; }); return [L('Vé ', 'Ticket ') + (i + 1) + '<br>' + chips(tk.main), best + '/' + tk.main.length + '<br><small>' + kpDate(bd) + '</small>', ge + '/' + N, fnum(tot / N, 2)]; }));
+      out += sec(L('5. Kiểm tra vé với kỳ thật', '5. Ticket check vs real draws'), ck);
+    } else {
+      ck += '<p class="hint">' + L('Straight = đúng cả thứ tự, Box = đúng bộ chữ số. Vị trí đúng lý thuyết TB ' + fnum(pk / 10, 2) + '/' + pk + '.', 'Straight = exact order, Box = same digits. Positions matched theory avg ' + fnum(pk / 10, 2) + '/' + pk + '.') + '</p>';
+      ck += tbl([L('Vé', 'Ticket'), 'Straight', 'Box', L('Vị trí đúng cao nhất', 'Best positions'), L('TB', 'Avg')], pend.slice(0, 10).map(function (tk, i) { var st = 0, bx2 = 0, bp = 0, tot = 0, key = tk.main.slice().sort().join(''); draws.forEach(function (r) { var h = 0; r.n.forEach(function (v, j) { if (v === tk.main[j]) h++; }); tot += h; if (h > bp) bp = h; if (h === pk) st++; if (r.n.slice().sort().join('') === key) bx2++; }); return [L('Vé ', 'Ticket ') + (i + 1) + '<br>' + chips(tk.main), st + '/' + N, bx2 + '/' + N, bp + '/' + pk, fnum(tot / N, 2)]; }));
+      out += sec(L('6. Kiểm tra vé với kỳ thật', '6. Ticket check vs real draws'), ck);
+    }
+    $('kp-out').innerHTML = out;
+  }
+  $('kp-go').addEventListener('click', function () { computeKp(); renderKp(); });
+  $('kp-custom').addEventListener('change', function () { computeKp(); renderKp(); });
+  $('kp-copy').addEventListener('click', function () {
+    var kp = state.kp; if (!kp || !kp.groups) return;
+    var txt = kp.groups.map(function (gp) { return '# ' + gp.seeds.map(function (s) { return s.v; }).join(' ') + '\n' + gp.tickets.map(function (t) { return t.a.join(' '); }).join('\n'); }).join('\n'), b = $('kp-copy');
+    function done() { var o = b.textContent; b.textContent = L('Đã chép', 'Copied'); setTimeout(function () { b.textContent = o; }, 1200); }
+    try { navigator.clipboard.writeText(txt).then(done, done); } catch (e) { done(); }
+  });
+  function renderTickets() {
+    var box = $('tlist');
+    if (state.tk.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = state.tk.map(function (t, i) { return (function () { var rr = curRare(t.main), rs = rr ? rr.list.map(function (x) { return x.v; }) : [], mine = rs.filter(function (v) { return t.main.indexOf(v) !== -1; }); return '<li><span class="when">Vé ' + (i + 1) + '</span>' + tkChips(t, rs) + '<span class="dsum">' + L('Tổng ', 'Sum ') + sumOf(t.main) + (mine.length ? L(' · ít ra: ', ' · rare: ') + mine.join(', ') : '') + '</span></li>'; })(); }).join('');
+  }
+
+  function pad(n) { return ('0' + n).slice(-2); }
+  function renderHistory() {
+    var all = state.history, h = all.slice(0, 200), today = new Date().toDateString();
+    $('hist-empty').hidden = all.length > 0;
+    $('clear').hidden = all.length === 0;
+    $('hist').innerHTML = h.map(function (e) {
+      var t = new Date(e.t), when = pad(t.getHours()) + ':' + pad(t.getMinutes()) + ':' + pad(t.getSeconds());
+      if (t.toDateString() !== today) when = pad(t.getDate()) + '/' + pad(t.getMonth() + 1) + ' ' + when.slice(0, 5);
+      return '<li><span class="when">' + when + '</span>' +
+        (e.n || []).map(function (n) { return '<span class="chip">' + Number(n) + '</span>'; }).join('') +
+        (e.b !== null && e.b !== undefined ? '<span class="chip bonus" title="Số bonus">' + Number(e.b) + '</span>' : '') +
+        (e.x !== null && e.x !== undefined ? '<span class="chip extra" title="Số riêng">' + Number(e.x) + '</span>' : '') + '</li>';
+    }).join('');
+  }
+
+  /* ---------- Sao chép ---------- */
+  function copyText() {
+    if (!state.last.length) return;
+    function one(t) { return t.main.join(' - ') + (t.bonus !== null ? ' (bonus ' + t.bonus + ')' : '') + (t.ex !== null ? ' + ' + t.ex : ''); }
+    var text = state.tk.length > 1 ? state.tk.map(function (t, i) { return 'Vé ' + (i + 1) + ': ' + one(t); }).join('\n')
+      : one({ main: state.last, bonus: state.lastBonus, ex: state.lastExtra });
+    var btn = $('copy');
+    function done(msg) { btn.textContent = msg; setTimeout(function () { btn.textContent = 'Sao chép'; }, 1500); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      done(ok ? 'Đã sao chép' : text);
+    }
+    try {
+      navigator.clipboard.writeText(text).then(function () { done('Đã sao chép'); }, fallback);
+    } catch (e) { fallback(); }
+  }
+
+  /* ---------- Điều khiển ---------- */
+  function buildCount() {
+    var box = $('count'), h = '';
+    for (var i = 1; i <= 10; i++) h += '<button type="button" data-n="' + i + '" aria-pressed="' + (i === state.count) + '">' + i + '</button>';
+    box.innerHTML = h;
+  }
+  function resetResult() { if (!state.rolling) { state.last = []; state.lastBonus = null; state.lastExtra = null; state.tk = []; $('copy').disabled = true; $('chk-last').disabled = true; $('tlist').hidden = true; } }
+  function setCount(n) {
+    state.count = n;
+    Array.prototype.forEach.call($('count').children, function (b) { b.setAttribute('aria-pressed', String(+b.dataset.n === n)); });
+    resetResult();
+    refresh();
+  }
+  function setParity(v) {
+    state.parity = v;
+    Array.prototype.forEach.call($('parity').children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
+  }
+
+  $('count').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { state.preset = null; setCount(+b.dataset.n); } });
+  $('parity').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { setParity(b.dataset.v); resetResult(); refresh(); } });
+  $('presets').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || state.rolling) return;
+    $('min').value = b.dataset.min; $('max').value = b.dataset.max;
+    /* Mẫu nhanh đặt lại toàn bộ bộ lọc để đúng luật từng loại xổ số */
+    setParity('all');
+    $('mult').value = ''; $('excl').value = ''; $('must').value = ''; $('sum-min').value = ''; $('sum-max').value = ''; $('sum-dev').value = ''; $('sf-game').value = ''; $('sf-over').value = ''; $('sf-last').checked = false; $('has').value = ''; $('hasnot').value = '';
+    $('dup').checked = b.dataset.dup === '1'; $('sort').checked = b.dataset.sort !== '0';
+    $('bonus').checked = b.dataset.bonus === '1';
+    if (b.dataset.xmin) { $('extra').checked = true; $('xmin').value = b.dataset.xmin; $('xmax').value = b.dataset.xmax; }
+    else { $('extra').checked = false; }
+    setCount(+b.dataset.n);
+    state.preset = b.textContent;
+  });
+  ['min', 'max', 'mult', 'must', 'sum-min', 'sum-max', 'sum-dev', 'sf-game', 'sf-over', 'sf-last', 'excl', 'has', 'hasnot', 'dup', 'bonus', 'extra', 'xmin', 'xmax'].forEach(function (id) {
+    var upd = function () { if (IDENT.indexOf(id) !== -1) state.preset = null; resetResult(); refresh(); };
+    $(id).addEventListener('input', upd);
+    $(id).addEventListener('change', upd);
+  });
+  $('roll').addEventListener('click', roll);
+  $('copy').addEventListener('click', copyText);
+  /* ---------- Lưu lịch sử: tài khoản (db) > trình duyệt > bộ nhớ tạm ---------- */
+  var STORE_KEY = 'quayso.history.v1', MAX_KEEP = 1000;
+  var store = { mode: 'memory', list: [], coll: null, failed: false };
+
+  function emit() { state.history = store.list.filter(function (r) { return r.src !== 'real'; }); renderHistory(); renderStats(); if (!$('view-prob').hidden) renderProb(); }
+  function lsRead() { try { var r = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); return Array.isArray(r) ? r : []; } catch (e) { return []; } }
+  function lsWrite() { try { localStorage.setItem(STORE_KEY, JSON.stringify(store.list.slice(0, MAX_KEEP))); return true; } catch (e) { return false; } }
+  function setNote() {
+    var m = {
+      db: 'Lịch sử lưu riêng trong tài khoản của bạn và có trên mọi thiết bị.',
+      local: 'Lịch sử chỉ lưu trên trình duyệt này.',
+      memory: store.failed ? 'Chưa lưu được lịch sử. Dữ liệu sẽ mất khi đóng trang.' : 'Đang kết nối nơi lưu lịch sử…'
+    };
+    $('store-note').textContent = m[store.mode];
+  }
+  store.add = function (rec) {
+    rec.id = rec.id || rec.t + '-' + Math.floor(Math.random() * 1e6);
+    if (store.mode === 'db') {
+      store.coll.doc(rec.id).set(rec).catch(function () {
+        store.failed = true; store.mode = 'memory'; store.list.unshift(rec); setNote(); emit();
+      });
+      return;
+    }
+    store.list.unshift(rec);
+    if (store.list.length > MAX_KEEP) store.list.length = MAX_KEEP;
+    if (store.mode === 'local' && !lsWrite()) { store.failed = true; store.mode = 'memory'; setNote(); }
+    emit();
+  };
+  store.remove = function (id) {
+    store.list = store.list.filter(function (r) { return r.id !== id; });
+    if (store.mode === 'local') lsWrite();
+    if (store.mode === 'db') store.coll.doc(id).delete().catch(function () {});
+    emit();
+  };
+  store.clear = function () {
+    var items = store.list.filter(function (r) { return r.src !== 'real'; });
+    store.list = store.list.filter(function (r) { return r.src === 'real'; });
+    if (store.mode === 'local') lsWrite();
+    if (store.mode === 'db') {
+      var p = Promise.resolve();
+      items.forEach(function (r) { if (r.id) p = p.then(function () { return store.coll.doc(r.id).delete(); }).catch(function () {}); });
+    }
+    emit();
+  };
+  function useLocal() {
+    var seen = {}, merged = [];
+    store.list.concat(lsRead()).forEach(function (r) {
+      var k = r.t + '|' + (r.n || []).join(',');
+      if (!seen[k]) { seen[k] = 1; merged.push(r); }
+    });
+    merged.sort(function (a, b) { return b.t - a.t; });
+    store.list = merged.slice(0, MAX_KEEP);
+    store.mode = 'local';
+    if (!lsWrite()) { store.mode = 'memory'; store.failed = true; }
+    setNote(); emit();
+  }
+  function initStore() {
+    if (!(window.claude && typeof window.claude.use === 'function')) { useLocal(); return; }
+    (async function () {
+      var db = null, uid = null;
+      try {
+        db = await window.claude.use('db');
+        var user = await window.claude.use('user');
+        uid = user ? await user.id() : null;
+      } catch (e) { db = null; }
+      if (!db || !uid) { useLocal(); return; }
+      try {
+        var pending = store.list.slice();
+        store.coll = db.doc('data/users/' + uid + '/profile').collection('draws');
+        store.mode = 'db';
+        pending.forEach(function (r) { store.coll.doc(r.t + '-' + Math.floor(Math.random() * 1e6)).set(r).catch(function () {}); });
+        store.coll.orderBy('t', 'desc').limit(MAX_KEEP).onSnapshot(function (snap) {
+          store.list = snap.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; });
+          emit();
+        }, function () { useLocal(); });
+        setNote();
+      } catch (e) { store.mode = 'memory'; useLocal(); }
+    })();
+  }
+
+  /* ---------- Thống kê ---------- */
+  var st = { range: 'all', game: '', view: 'most', bonus: false, confirm: false, from: '', to: '', q: '', qmode: 'all', shown: 10, src: 'real', grand: false };
+  var cur = null;
+  var ORD = ['Lotto Max', 'Lotto 6/49', 'Ontario 49', 'Daily Grand', 'Lottario', 'Daily Keno', 'Pick 3', 'Pick 4'];
+  function gi(k) { var i = ORD.indexOf(k.split(' · ')[0]); return i < 0 ? 9 : i; }
+  function realList() { return EMB.concat(store.list.filter(function (r) { return r.src === 'real'; })); }
+  function sourceList() {
+    if (st.src === 'real') return realList().sort(function (a, b) { return b.t - a.t; });
+    return store.list.filter(function (r) { return r.src !== 'real'; });
+  }
+  var TOPN = 100;
+  function dateVal(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : null; }
+  function bounds() {
+    var n = new Date(), from = 0, to = Infinity;
+    if (st.range === 'today') from = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+    else if (st.range === '7d') from = Date.now() - 7 * 864e5;
+    else if (st.range === '30d') from = Date.now() - 30 * 864e5;
+    else if (st.range === 'custom') {
+      var a = dateVal(st.from), b = dateVal(st.to);
+      if (a !== null) from = a;
+      if (b !== null) to = b + 864e5 - 1;
+    }
+    return { from: from, to: to };
+  }
+  function gameKey(r) { return (r.g || 'Tùy chỉnh') + ' · ' + r.min + '–' + r.max; }
+  function pct(x) { return x.toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + '%'; }
+  function metric(v, l) { return '<div class="metric"><b>' + v + '</b><span>' + l + '</span></div>'; }
+  function setPressed(box, val) { Array.prototype.forEach.call(box.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === val)); }); }
+
+  function renderStats() {
+    var bd = bounds();
+    var inRange = sourceList().filter(function (r) { return r.t >= bd.from && r.t <= bd.to && typeof r.min === 'number' && typeof r.max === 'number' && r.n; });
+    var groups = {}, order = [];
+    inRange.forEach(function (r) { var k = gameKey(r); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(r); });
+    if (st.src === 'real') order.sort(function (a, b) { return gi(a) - gi(b) || (a < b ? 1 : -1); });
+    else order.sort(function (a, b) { return groups[b].length - groups[a].length; });
+    if (!groups[st.game]) st.game = order[0] || '';
+    var sel = $('st-game');
+    sel.innerHTML = '';
+    order.forEach(function (k) {
+      var o = document.createElement('option');
+      o.value = k; o.textContent = k + ' (' + groups[k].length + (st.src === 'real' ? ' kỳ' : ' lượt') + ')'; o.selected = k === st.game;
+      sel.appendChild(o);
+    });
+    sel.disabled = !order.length;
+    setPressed($('st-range'), st.range);
+    setPressed($('st-src'), st.src);
+    $('src-note').textContent = st.src === 'real' ? 'Kết quả thật năm 2026, các kỳ đến 14–21/11/2026, lấy từ ca.lottonumbers.com. Các kỳ gần nhất và vài kỳ cũ đã đối chiếu với nguồn thứ hai (lottery.ca, WCLC, OLG, lotteryextreme). Lotto Max đổi sang dãy 1–52 từ kỳ 14/4/2026 nên tách thành hai nhóm. Daily Keno, Pick 3 và Pick 4 (trưa và tối) có từ 12 đến 21/11/2026, lấy từ lotteryguru.com. Các kỳ 20–21/11 của Lotto Max, Lotto 6/49, Ontario 49 và Lottario cũng lấy từ lotteryguru.com. Thêm kỳ mới ở cuối mục này.' : 'Các lượt bạn đã quay trong ứng dụng.';
+    $('st-grand').checked = st.grand;
+    $('st-dates').hidden = st.range !== 'custom';
+    setPressed($('st-view'), st.view);
+    $('st-bonus').checked = st.bonus;
+    var none = !order.length;
+    if (none) { cur = null; $('st-grand-wrap').hidden = true; }
+    $('st-empty').hidden = !none;
+    $('st-body').hidden = none;
+    if (none) {
+      $('st-empty').textContent = sourceList().length ? 'Không có lượt nào trong khoảng thời gian này.' : 'Bạn chưa quay lượt nào. Quay vài lượt ở trên để xem số nào ra nhiều, ra ít và lâu chưa ra.';
+      return;
+    }
+
+    var draws = groups[st.game], lo = draws[0].min, hi = draws[0].max, size = hi - lo + 1;
+    var hasGrand = draws[0].xmax !== undefined && draws[0].xmax !== null;
+    $('st-grand-wrap').hidden = !hasGrand;
+    var useGrand = hasGrand && st.grand;
+    if (useGrand) { lo = draws[0].xmin; hi = draws[0].xmax; size = hi - lo + 1; }
+    var counts = new Array(size).fill(0), since = new Array(size).fill(-1), total = 0;
+    draws.forEach(function (r, i) {
+      var nums = useGrand ? (r.x !== null && r.x !== undefined ? [r.x] : []) : r.n.slice(), seen = {};
+      if (!useGrand && st.bonus && r.b !== null && r.b !== undefined) nums.push(r.b);
+      nums.forEach(function (v) {
+        if (v >= lo && v <= hi && !seen[v]) { seen[v] = 1; total++; counts[v - lo]++; if (since[v - lo] < 0) since[v - lo] = i; }
+      });
+    });
+    var distinct = counts.filter(function (c) { return c > 0; }).length, never = size - distinct;
+    var expected = total / draws.length / size * 100;
+    $('st-metrics').innerHTML = metric(draws.length.toLocaleString('vi-VN'), st.src === 'real' ? 'Số kỳ quay' : 'Lượt quay') +
+      metric(distinct + '/' + size, 'Đã ra') + metric(never, 'Chưa ra') +
+      metric(pct(expected), 'Kỳ vọng/số');
+
+    var idx = [], i;
+    for (i = 0; i < size; i++) idx.push(i);
+    var maxC = Math.max.apply(null, counts) || 1, rows, note = '';
+    cur = { draws: draws, lo: lo, hi: hi, counts: counts, since: since, maxC: maxC, grand: useGrand };
+    function far(a) { return since[a] < 0 ? 1e9 : since[a]; }
+    if (st.view === 'most') rows = idx.filter(function (a) { return counts[a] > 0; }).sort(function (a, b) { return counts[b] - counts[a] || a - b; });
+    else if (st.view === 'least') {
+      rows = idx.filter(function (a) { return counts[a] > 0; }).sort(function (a, b) { return counts[a] - counts[b] || a - b; });
+      if (never) note = 'Chưa tính ' + never + ' số chưa ra lượt nào. Xem mục Lâu chưa ra.';
+    } else rows = idx.slice().sort(function (a, b) { return far(b) - far(a) || a - b; });
+
+    var html = rows.slice(0, TOPN).map(function (a) {
+      var w, text;
+      if (st.view === 'overdue') {
+        w = since[a] < 0 ? 100 : Math.round(since[a] / draws.length * 100);
+        text = since[a] < 0 ? 'chưa ra' : since[a] === 0 ? 'vừa ra ở lượt gần nhất' : 'cách ' + since[a] + ' lượt';
+      } else {
+        w = Math.round(counts[a] / maxC * 100);
+        text = counts[a] + ' lượt · ' + pct(counts[a] / draws.length * 100);
+      }
+      return '<li class="rk"><span class="chip">' + (lo + a) + '</span><span class="bar-i"><i style="--w:' + w + '%"></i></span><span class="rk-v">' + text + '</span></li>';
+    }).join('');
+    if (rows.length > TOPN) html += '<li class="empty-note">và ' + (rows.length - TOPN) + ' số khác</li>';
+    $('st-rank').innerHTML = html || '<li class="empty-note">Chưa có số nào.</li>';
+    $('st-rknote').textContent = note;
+    $('st-rknote').hidden = !note;
+
+    var gw = $('st-gridwrap');
+    gw.hidden = size > 100;
+    if (size <= 100) {
+      var cells = '';
+      for (i = 0; i < size; i++) {
+        var p = counts[i] / maxC, cls = counts[i] === 0 ? 'cell zero' : p > 0.55 ? 'cell hot' : 'cell';
+        cells += '<div class="' + cls + '" style="--p:' + p.toFixed(2) + '" title="' + (lo + i) + ': ' + counts[i] + ' lượt">' + (lo + i) + '</div>';
+      }
+      $('st-heat').innerHTML = cells;
+    }
+    renderSearch();
+  }
+
+  function parseQuery() {
+    var seen = {}, out = [];
+    ($('q').value.match(/\d+/g) || []).forEach(function (s) {
+      var v = parseInt(s, 10);
+      if (!seen[v] && out.length < 10) { seen[v] = 1; out.push(v); }
+    });
+    return out;
+  }
+  function fmtDate(t) { var d = new Date(t); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function drawNums(r) {
+    if (cur && cur.grand) return r.x !== null && r.x !== undefined ? [r.x] : [];
+    var a = r.n.slice();
+    if (st.bonus && r.b !== null && r.b !== undefined) a.push(r.b);
+    return a;
+  }
+
+  function renderSearch() {
+    if (!cur) return;
+    var q = parseQuery(), draws = cur.draws, lo = cur.lo, hi = cur.hi, counts = cur.counts, since = cur.since, maxC = cur.maxC;
+    setPressed($('q-mode'), st.qmode);
+    var minSeen = Infinity;
+    counts.forEach(function (c) { if (c > 0 && c < minSeen) minSeen = c; });
+    $('q-lookup').innerHTML = q.map(function (v) {
+      if (v < lo || v > hi) return '<div class="lk"><span class="chip">' + v + '</span><div><b>Ngoài dãy ' + lo + '–' + hi + '</b></div></div>';
+      var a = v - lo, c = counts[a], tag = '', l1, l2;
+      if (c === 0) { l1 = 'Chưa ra lượt nào'; l2 = 'trong ' + draws.length + ' lượt'; tag = 'Chưa ra'; }
+      else {
+        l1 = c + ' lượt · ' + pct(c / draws.length * 100);
+        l2 = since[a] === 0 ? 'ra ở lượt gần nhất' : 'cách ' + since[a] + ' lượt';
+        if (minSeen < maxC) { if (c === maxC) tag = 'Ra nhiều nhất'; else if (c === minSeen) tag = 'Ra ít nhất'; }
+      }
+      return '<div class="lk"><span class="chip">' + v + '</span><div><b>' + l1 + '</b><span>' + l2 + '</span></div>' + (tag ? '<em class="tag">' + tag + '</em>' : '') + '</div>';
+    }).join('');
+
+    var qset = {};
+    q.forEach(function (v) { qset[v] = 1; });
+    var found = draws.filter(function (r) {
+      if (!q.length) return true;
+      var s = {};
+      drawNums(r).forEach(function (v) { s[v] = 1; });
+      return st.qmode === 'all' ? q.every(function (v) { return s[v]; }) : q.some(function (v) { return s[v]; });
+    });
+    var show = found.slice(0, st.shown);
+    $('q-count').textContent = q.length ? 'Tìm thấy ' + found.length + '/' + draws.length + ' lượt' : 'Tất cả ' + draws.length + ' lượt trong khoảng đã chọn';
+    $('q-list').innerHTML = show.length ? show.map(function (r) {
+      var h = r.n.map(function (v) { return '<span class="chip' + (!cur.grand && qset[v] ? ' hit' : '') + '">' + Number(v) + '</span>'; }).join('');
+      if (r.b !== null && r.b !== undefined) h += '<span class="chip bonus' + (!cur.grand && st.bonus && qset[r.b] ? ' hit' : '') + '" title="Số bonus">' + Number(r.b) + '</span>';
+      if (r.x !== null && r.x !== undefined) h += '<span class="chip extra' + (cur.grand && qset[r.x] ? ' hit' : '') + '" title="' + (r.g === 'Daily Grand' ? 'Grand Number' : 'Số riêng') + '">' + Number(r.x) + '</span>';
+      var when = r.d ? r.d.split('-').reverse().join('/').replace(/\/20(\d\d)$/,'/$1') : fmtDate(r.t);
+      var del = r.src === 'real' && !r.emb && r.id ? '<button class="link-btn" type="button" data-del="' + String(r.id).replace(/[^\w.-]/g, '') + '">Xóa</button>' : '';
+      return '<li class="fd"><span class="when">' + when + sesTag(r) + '</span><span class="fd-balls">' + h + '</span>' + del + '</li>';
+    }).join('') : '<li class="empty-note">Không có lượt nào khớp. Thử đổi sang Có một trong các số hoặc mở rộng thời gian.</li>';
+    $('q-more').hidden = found.length <= show.length;
+    $('q-more').textContent = 'Xem thêm (' + (found.length - show.length) + ')';
+    $('q-hint').hidden = !q.length;
+  }
+
+  $('st-range').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { st.range = b.dataset.v; st.shown = 10; renderStats(); } });
+  $('st-view').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { st.view = b.dataset.v; renderStats(); } });
+  $('st-game').addEventListener('change', function () { st.game = this.value; st.shown = 10; renderStats(); });
+  $('st-bonus').addEventListener('change', function () { st.bonus = this.checked; st.shown = 10; renderStats(); });
+  $('st-from').addEventListener('change', function () { st.from = this.value; st.shown = 10; renderStats(); });
+  $('st-to').addEventListener('change', function () { st.to = this.value; st.shown = 10; renderStats(); });
+  $('q').addEventListener('input', function () { st.shown = 10; renderSearch(); });
+  $('q-mode').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { st.qmode = b.dataset.v; st.shown = 10; renderSearch(); } });
+  $('q-more').addEventListener('click', function () { st.shown += 10; renderSearch(); });
+  $('st-src').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { st.src = b.dataset.v; st.game = ''; st.shown = 10; renderStats(); } });
+  $('st-grand').addEventListener('change', function () { st.grand = this.checked; st.shown = 10; renderStats(); });
+  $('q-list').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-del]');
+    if (!b) return;
+    if (b.dataset.ask !== '1') { b.dataset.ask = '1'; b.textContent = 'Bấm lần nữa để xóa'; return; }
+    store.remove(b.dataset.del);
+  });
+  var PICK = { 'Pick 3': 3, 'Pick 4': 4 };
+  function sesTag(r) { return r.s === 'mid' ? '<i class="ses">Trưa</i>' : r.s === 'eve' ? '<i class="ses">Tối</i>' : ''; }
+  function sesOf(w) { w = String(w || '').toLowerCase(); return /^(trưa|trua|midday|mid|m)$/.test(w) ? 'mid' : /^(tối|toi|evening|eve|e)$/.test(w) ? 'eve' : ''; }
+  function toggleSess() { var g = $('ar-game').value; $('ar-sess-wrap').hidden = !(g === 'Daily Keno' || PICK[g]); }
+  function numsFrom(g, text) {
+    var t = String(text).match(/\d+/g) || [];
+    if (PICK[g] && t.length === 1 && t[0].length === PICK[g]) t = t[0].split('');
+    return t.map(Number);
+  }
+  /* Daily Keno, Pick 3, Pick 4: không có bonus, rút hai lần mỗi ngày nên một ngày có thể có hai kỳ khác số. */
+  function tryAddPlain(g, d, nums, sess) {
+    var keno = g === 'Daily Keno', k = keno ? 20 : PICK[g], lo = keno ? 1 : 0, hi = keno ? 70 : 9;
+    if (dateVal(d) === null) return 'Chọn ngày quay.';
+    if (nums.length !== k || nums.some(function (v) { return v < lo || v > hi; }) || (keno && new Set(nums).size !== k))
+      return keno ? g + ' cần 20 số khác nhau từ 1 đến 70.' : g + ' cần ' + k + ' chữ số từ 0 đến 9.';
+    var n = keno ? nums.slice().sort(function (a, b) { return a - b; }) : nums.slice(), sig = n.join(',');
+    if (realList().some(function (r) { return r.g === g && r.d === d && (sess && r.s ? r.s === sess : r.n.join(',') === sig); })) return 'Kỳ này đã có trong dữ liệu.';
+    var p = d.split('-'), rec = { t: Date.UTC(+p[0], +p[1] - 1, +p[2], 12) + (sess === 'eve' ? 36e5 * 10.5 : 0), src: 'real', g: g, d: d, min: lo, max: hi, n: n, b: null, x: null };
+    if (sess) rec.s = sess;
+    store.add(rec);
+    return '';
+  }
+  /* Thêm một kỳ vào dữ liệu thật. Trả về chuỗi lỗi, hoặc '' nếu đã lưu. */
+  function tryAdd(g, d, nums, sess) {
+    var k = g === 'Lotto Max' ? 7 : g === 'Daily Grand' ? 5 : 6, grand = g === 'Daily Grand';
+    if (GAMES.indexOf(g) === -1) return 'Loại xổ số không hợp lệ.';
+    if (g === 'Daily Keno' || PICK[g]) return tryAddPlain(g, d, nums, sess);
+    if (dateVal(d) === null) return 'Chọn ngày quay.';
+    if (nums.length !== k + 1) return 'Cần ' + (k + 1) + ' số: ' + k + ' số chính rồi ' + (grand ? 'Grand Number' : 'số bonus') + '.';
+    var mx = g === 'Lotto Max' ? (d >= '2026-04-14' ? 52 : 50) : g === 'Lottario' ? 45 : 49, main = nums.slice(0, k), extra = nums[k];
+    if (main.some(function (v) { return v < 1 || v > mx; })) return 'Số chính phải từ 1 đến ' + mx + '.';
+    if (new Set(main).size !== main.length) return 'Các số chính không được trùng nhau.';
+    if (grand) { if (extra < 1 || extra > 7) return 'Grand Number phải từ 1 đến 7.'; }
+    else if (extra < 1 || extra > mx || main.indexOf(extra) !== -1) return 'Số bonus phải từ 1 đến ' + mx + ' và khác các số chính.';
+    if (realList().some(function (r) { return r.g === g && r.d === d; })) return 'Kỳ này đã có trong dữ liệu.';
+    var p = d.split('-');
+    var rec = { t: Date.UTC(+p[0], +p[1] - 1, +p[2], 12), src: 'real', g: g, d: d, min: 1, max: mx, n: main.slice().sort(function (a, b) { return a - b; }), b: grand ? null : extra, x: grand ? extra : null };
+    if (grand) { rec.xmin = 1; rec.xmax = 7; }
+    store.add(rec);
+    return '';
+  }
+  $('ar-game').addEventListener('change', toggleSess); toggleSess();
+  $('ar-save').addEventListener('click', function () {
+    var g = $('ar-game').value, d = $('ar-date').value, msg = $('ar-msg');
+    var nums = numsFrom(g, $('ar-nums').value);
+    var err = tryAdd(g, d, nums, $('ar-sess-wrap').hidden ? '' : $('ar-sess').value);
+    if (err) { msg.textContent = err; msg.className = 'info warn'; return; }
+    msg.textContent = 'Đã lưu kết quả ' + g + ' ngày ' + d.split('-').reverse().join('/') + '.';
+    msg.className = 'info';
+    $('ar-nums').value = '';
+    st.src = 'real'; st.shown = 10; renderStats();
+  });
+
+  $('tix').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || state.rolling) return;
+    state.nt = +b.dataset.v; setPressed($('tix'), b.dataset.v); resetResult(); refresh();
+  });
+
+  /* ---------- Kiểm tra vé ---------- */
+  var GAMES = ['Lotto Max', 'Lotto 6/49', 'Ontario 49', 'Daily Grand', 'Lottario', 'Daily Keno', 'Pick 3', 'Pick 4'];
+  function ddmmyy(d) { var p = d.split('-'); return p[2] + '/' + p[1] + '/' + p[0].slice(2); }
+  /* Keno: số trùng trên số đã chọn. Pick 3/4: Straight (đúng thứ tự) và Box (cùng chữ số, mọi thứ tự). */
+  function plainCheck(g, a, i, draws) {
+    var pk = PICK[g], head = '<div class="tk"><div class="tk-h"><span class="lbl">Vé ' + (i + 1) + '</span>' + a.map(function (n) { return '<span class="chip">' + n + '</span>'; }).join('') + '</div>';
+    var res = draws.map(function (r) {
+      if (pk) {
+        var pos = r.n.filter(function (v, j) { return v === a[j]; }).length;
+        var box = r.n.slice().sort().join() === a.slice().sort().join();
+        return { r: r, m: pos, straight: pos === pk, box: box, hit: r.n.map(function (v, j) { return v === a[j]; }) };
+      }
+      var hit = r.n.filter(function (v) { return a.indexOf(v) !== -1; });
+      return { r: r, m: hit.length, hit: hit };
+    }).sort(function (u, v) { return v.m - u.m || ((v.straight ? 2 : v.box ? 1 : 0) - (u.straight ? 2 : u.box ? 1 : 0)) || (v.r.d < u.r.d ? -1 : 1); });
+    var top = res.slice(0, 3), sum;
+    if (pk) {
+      var st1 = res.filter(function (z) { return z.straight; }).length, bx = res.filter(function (z) { return z.box; }).length;
+      sum = 'Cao nhất <strong>' + top[0].m + '/' + pk + '</strong> chữ số đúng vị trí · Straight: ' + st1 + ' kỳ · Box: ' + bx + ' kỳ';
+    } else {
+      var full = res.filter(function (z) { return z.m === a.length; }).length;
+      sum = 'Cao nhất <strong>' + top[0].m + '/' + a.length + '</strong> số · ' + full + '/' + draws.length + ' kỳ trúng từ ' + a.length + ' số';
+    }
+    var asum = sumOf(a), pavg = pk ? avgSum(draws) : null;
+    if (pk) sum += L(' · Tổng vé ', ' · Ticket sum ') + asum + L(', TB thật ', ', real avg ') + fnum(Math.round(pavg * 10) / 10, 1) + L(' (chênh ', ' (diff ') + signed(asum - pavg) + ')';
+    return head + '<p class="hint">' + sum + '</p><ol class="found">' + top.map(function (z) {
+      var chips = z.r.n.map(function (n, j) { return '<span class="chip' + (pk ? (z.hit[j] ? ' hit' : '') : (z.hit.indexOf(n) !== -1 ? ' hit' : '')) + '">' + n + '</span>'; }).join('');
+      var tag = pk ? (z.straight ? 'Straight' : z.box ? 'Box' : z.m + '/' + pk) : z.m + '/' + a.length;
+      return '<li class="fd"><span class="when">' + ddmmyy(z.r.d) + sesTag(z.r) + '</span><span class="fd-balls">' + chips + '</span>' + (pk ? '<span class="dsum">' + L('Tổng ', 'Sum ') + sumOf(z.r.n) + L(' · chênh ', ' · diff ') + signed(asum - sumOf(z.r.n)) + '</span>' : '') + '<em class="tag">' + tag + '</em></li>';
+    }).join('') + '</ol></div>';
+  }
+  function runCheck() {
+    var g = $('ck-game').value, k = g === 'Lotto Max' ? 7 : g === 'Daily Grand' ? 5 : 6, grand = g === 'Daily Grand';
+    var thr = grand ? 2 : 3, msg = $('ck-msg'), out = $('ck-out');
+    var plain = g === 'Daily Keno' || !!PICK[g];
+    var lines = $('ck-nums').value.split(/\n/).map(function (l) { return numsFrom(g, l); }).filter(function (a) { return a.length; });
+    out.innerHTML = '';
+    if (!lines.length) { msg.textContent = 'Nhập ít nhất một vé.'; return; }
+    if (plain) {
+      var pk = PICK[g], pe = lines.findIndex(function (a) {
+        return pk ? a.length !== pk || a.some(function (v) { return v > 9; }) : a.length < 2 || a.length > 10 || new Set(a).size !== a.length || a.some(function (v) { return v < 1 || v > 70; });
+      });
+      if (pe !== -1) { msg.textContent = pk ? 'Vé ' + (pe + 1) + ' cần đúng ' + pk + ' chữ số từ 0 đến 9.' : 'Vé ' + (pe + 1) + ' cần từ 2 đến 10 số khác nhau từ 1 đến 70.'; return; }
+    }
+    var bad = plain ? -1 : lines.findIndex(function (a) { return a.length < k; });
+    if (bad !== -1) { msg.textContent = 'Vé ' + (bad + 1) + ' cần ít nhất ' + k + ' số chính.'; return; }
+    var draws = realList().filter(function (r) { return r.g === g && r.d; });
+    if (!draws.length) { msg.textContent = 'Chưa có kết quả nào của ' + g + '.'; return; }
+    msg.textContent = 'Đối chiếu ' + lines.length + ' vé với ' + draws.length + ' kỳ ' + g + '.';
+    if (plain) { out.innerHTML = lines.map(function (a, i) { return plainCheck(g, a, i, draws); }).join(''); return; }
+    var html = '';
+    lines.forEach(function (a, i) {
+      var tm = a.slice(0, k), ex = a.length > k ? a[k] : null;
+      var res = draws.map(function (r) {
+        var hit = r.n.filter(function (v) { return tm.indexOf(v) !== -1; });
+        return { r: r, m: hit.length, hit: hit, bh: !grand && r.b !== null && r.b !== undefined && tm.indexOf(r.b) !== -1, gh: grand && ex !== null && ex === r.x };
+      }).sort(function (u, v) { return v.m - u.m || (v.bh - u.bh) || (v.gh - u.gh) || (v.r.d < u.r.d ? -1 : 1); });
+      var good = res.filter(function (z) { return z.m >= thr; }).length, top = res.slice(0, 3);
+      var tsum = sumOf(tm), avg = avgSum(draws);
+      html += '<div class="tk"><div class="tk-h"><span class="lbl">Vé ' + (i + 1) + '</span>' + tm.map(function (n) { return '<span class="chip">' + n + '</span>'; }).join('') + (ex !== null ? '<span class="chip ' + (grand ? 'extra' : 'bonus') + '">' + ex + '</span>' : '') + '</div>' +
+        '<p class="hint">' + L('Tổng vé ', 'Ticket sum ') + '<strong>' + tsum + '</strong>' + L(' · TB ', ' · average of ') + draws.length + L(' kỳ thật ', ' real draws ') + fnum(Math.round(avg * 10) / 10, 1) + L(' · chênh ', ' · diff ') + signed(tsum - avg) + L(' (chênh = tổng vé − tổng kỳ thật)', ' (diff = ticket sum − draw sum)') + '</p>' +
+        '<p class="hint">Cao nhất <strong>' + top[0].m + '/' + k + '</strong> số' + (top[0].m === k ? ' (trùng đủ một kỳ)' : '') + ' · ' + good + '/' + draws.length + ' kỳ trúng từ ' + thr + ' số</p><ol class="found">' +
+        top.map(function (z) {
+          return '<li class="fd"><span class="when">' + ddmmyy(z.r.d) + '</span><span class="fd-balls">' +
+            z.r.n.map(function (n) { return '<span class="chip' + (z.hit.indexOf(n) !== -1 ? ' hit' : '') + '">' + n + '</span>'; }).join('') +
+            (z.r.b !== null && z.r.b !== undefined ? '<span class="chip bonus' + (z.bh ? ' hit' : '') + '">' + z.r.b + '</span>' : '') +
+            (z.r.x !== null && z.r.x !== undefined ? '<span class="chip extra' + (z.gh ? ' hit' : '') + '">' + z.r.x + '</span>' : '') +
+            '</span><span class="dsum">' + L('Tổng ', 'Sum ') + sumOf(z.r.n) + L(' · chênh ', ' · diff ') + signed(tsum - sumOf(z.r.n)) + '</span><em class="tag">' + z.m + '/' + k + (z.bh ? ' + bonus' : '') + (z.gh ? ' + Grand' : '') + '</em></li>';
+        }).join('') + '</ol></div>';
+    });
+    out.innerHTML = html;
+  }
+  $('ck-run').addEventListener('click', runCheck);
+  $('chk-last').addEventListener('click', function () {
+    var tk = state.tk.length ? state.tk : [{ main: state.last, bonus: state.lastBonus, ex: state.lastExtra }];
+    if (!tk[0].main.length) return;
+    if (GAMES.indexOf(state.preset) !== -1) $('ck-game').value = state.preset;
+    $('ck-nums').value = tk.map(function (t) { return t.main.concat(t.bonus !== null ? [t.bonus] : []).concat(t.ex !== null && $('ck-game').value === 'Daily Grand' ? [t.ex] : []).join(' '); }).join('\n');
+    $('check').open = true; showTab('stats'); runCheck();
+    $('check').scrollIntoView({ block: 'start' });
+  });
+
+  /* ---------- Cập nhật kỳ mới khi có mạng ----------
+     Đọc file văn bản cùng thư mục (draws.txt, bo mạch tự tải về) và địa chỉ nguồn do người dùng nhập.
+     Định dạng: dòng [Tên loại] rồi mỗi dòng "YYYY-MM-DD số số ... số-cuối". Kỳ đã có thì bỏ qua. */
+  function parseFeed(text) {
+    var game = '', rows = [];
+    String(text).split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      var m = line.match(/^\[(.+)\]$/);
+      if (m) { game = m[1].trim(); return; }
+      m = line.match(/^(\d{4}-\d{2}-\d{2})[\s,;|]+(?:(trưa|trua|tối|toi|midday|mid|evening|eve)[\s,;|]+)?(.+)$/i);
+      if (m && game) rows.push({ g: game, d: m[1], s: sesOf(m[2]), nums: numsFrom(game, m[3]) });
+    });
+    return rows;
+  }
+  function getTxt(url) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : 0;
+    return fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      clearTimeout(timer);
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.text();
+    });
+  }
+  var UPD_KEY = 'quayso.upd', URL_KEY = 'quayso.feed', updating = false;
+  function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function updateDraws(manual) {
+    if (updating) return;
+    var msg = $('up-msg'), btn = $('up-btn');
+    if (navigator.onLine === false) { if (manual) msg.textContent = 'Đang offline, chưa cập nhật được.'; return; }
+    var urls = ['draws.txt'], extra = $('up-url').value.trim();
+    if (/^https?:\/\//i.test(extra)) urls.push(extra);
+    updating = true; btn.disabled = true; msg.textContent = 'Đang kiểm tra kỳ mới...';
+    var added = 0, reached = 0;
+    urls.reduce(function (chain, u) {
+      return chain.then(function () {
+        return getTxt(u).then(function (txt) {
+          reached++;
+          parseFeed(txt).forEach(function (r) { if (!tryAdd(r.g, r.d, r.nums, r.s)) added++; });
+        }, function () {});
+      });
+    }, Promise.resolve()).then(function () {
+      updating = false; btn.disabled = false;
+      if (!reached) { msg.textContent = 'Không tải được nguồn cập nhật. Có thể thêm kỳ mới thủ công ở mục bên dưới.'; return; }
+      var now = new Date();
+      lsSet(UPD_KEY, String(now.getTime()));
+      msg.textContent = (added ? 'Đã thêm ' + added + ' kỳ mới' : 'Chưa có kỳ mới') + ' · ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ' ' + pad(now.getDate()) + '/' + pad(now.getMonth() + 1);
+      if (added) { st.shown = 10; renderStats(); try { renderProb(); computeSeed(); renderSeed(); computeKp(); renderKp(); } catch (e) {} }
+    });
+  }
+  $('up-url').value = lsGet(URL_KEY);
+  $('up-url').addEventListener('change', function () { lsSet(URL_KEY, this.value.trim()); });
+  $('up-btn').addEventListener('click', function () { updateDraws(true); });
+  window.addEventListener('online', function () { updateDraws(false); });
+  setTimeout(function () { if (Date.now() - Number(lsGet(UPD_KEY) || 0) > 6 * 3600 * 1000) updateDraws(false); }, 2500);
+
+  var clearTimer = null;
+  $('clear').addEventListener('click', function () {
+    var btn = this;
+    function reset() { st.confirm = false; btn.textContent = 'Xóa lịch sử'; }
+    if (!st.confirm) { st.confirm = true; btn.textContent = 'Bấm lần nữa để xóa hết'; clearTimer = setTimeout(reset, 4000); return; }
+    clearTimeout(clearTimer); reset(); store.clear();
+  });
+
+  /* ---------- Giao diện: sáng/tối, ngôn ngữ, âm thanh ---------- */
+  var EN = {
+    '1 đến 100': '1 to 100', '30 ngày': '30 days', '7 ngày': '7 days', 'Hôm nay': 'Today', 'Tất cả': 'All', 'Chọn ngày': 'Pick dates',
+    'Bonus lấy từ cùng dãy số và khác các số đã quay (khi không cho trùng).': 'The bonus comes from the same range and differs from the rolled numbers (when repeats are off).',
+    'Bản đồ các số': 'Number map', 'Bản đồ các số · đậm là ra nhiều, viền đứt là chưa ra': 'Number map · darker = drawn more, dashed = not drawn',
+    'Bỏ số chứa chữ số': 'Skip numbers containing digit', 'Bộ chọn thống kê': 'Statistics selector', 'Bộ lọc nâng cao': 'Advanced filters',
+    'Chia hết cho': 'Divisible by', 'Cho trùng số': 'Allow repeats', 'Chưa có dữ liệu.': 'No data yet.', 'Chưa có lượt quay nào.': 'No rolls yet.',
+    'Chẵn': 'Even', 'Chẵn lẻ': 'Even / odd', 'Chế độ xem': 'View', 'Chỉ lấy N số lâu chưa ra nhất': 'Only the N most overdue numbers',
+    'Chỉ lấy số chứa chữ số': 'Only numbers containing digit', 'Các số: số chính rồi bonus (Daily Grand là Grand Number)': 'Numbers: main numbers then bonus (Grand Number for Daily Grand)',
+    'Cách khớp': 'Match mode', 'Có một trong các số': 'Any of the numbers', 'Có đủ các số': 'All of the numbers', 'Cập nhật kỳ mới': 'Update new draws',
+    'Ghi chú về dữ liệu': 'About the data', 'Khoảng thời gian': 'Time range', 'Kiểm tra': 'Check', 'Kiểm tra vé': 'Check tickets',
+    'Kiểu xếp hạng': 'Ranking type', 'Kết quả': 'Result', 'Kết quả thật': 'Real results',
+    'Lotto Max: 7 số từ 1–52 (từ 14/4/2026) và 1 bonus. Lotto 6/49 và Ontario 49: 6 số từ 1–49 và 1 bonus. Lottario: 6 số từ 1–45 và 1 bonus. Daily Grand: 5 số từ 1–49 và 1 Grand Number từ 1–7.':
+      'Lotto Max: 7 numbers from 1–52 (since 14/4/2026) plus 1 bonus. Lotto 6/49 and Ontario 49: 6 numbers from 1–49 plus 1 bonus. Lottario: 6 numbers from 1–45 plus 1 bonus. Daily Grand: 5 numbers from 1–49 plus 1 Grand Number from 1–7.',
+    'Loại số của kỳ gần nhất': 'Exclude numbers from the latest draw', 'Loại trừ số': 'Exclude numbers', 'Loại xổ số': 'Lottery game', 'Luật các mẫu': 'Game rules',
+    'Lâu chưa ra': 'Overdue', 'Lưu kết quả': 'Save result', 'Lượt quay của tôi': 'My rolls', 'Lẻ': 'Odd', 'Lịch sử': 'History', 'Lịch sử quay': 'Roll history',
+    'Lọc theo kết quả đã ra của': 'Filter by past results of', 'Mẫu quay': 'Game',
+    'Mỗi dòng một vé (số chính, rồi bonus hoặc Grand Number nếu có)': 'One ticket per line (main numbers, then bonus or Grand Number if any)',
+    'Mỗi lượt quay đều ngẫu nhiên và độc lập, nên số ra nhiều hay ít chỉ là chênh lệch ngẫu nhiên và không giúp đoán lượt sau.': 'Every roll is random and independent, so a number appearing more or less is just chance and does not help predict the next one.',
+    'Nguồn cập nhật tự động (tùy chọn): địa chỉ file văn bản kết quả': 'Auto-update source (optional): address of a results text file',
+    'Nguồn dữ liệu': 'Data source', 'Ngày quay': 'Draw date', 'Nhiều nhất': 'Most drawn',
+    'Nhãn nhiều nhất và ít nhất so trong các số đã ra ở khoảng thời gian và mẫu quay đang chọn.': 'Most and least drawn are compared among the numbers drawn in the selected time range and game.',
+    'Nhập số cần tìm, ví dụ 7 21 33': 'Numbers to find, e.g. 7 21 33', 'Quay Số Ngẫu Nhiên': 'Random Number Roller', 'Quay số': 'Roll', 'Quay số ngẫu nhiên': 'Random number roller',
+    'Sao chép': 'Copy', 'Sắp xếp': 'Sort', 'Số bonus': 'Bonus number', 'Số bắt buộc có': 'Required numbers',
+    'Số bắt buộc luôn có mặt trong lần quay, chiếm một chỗ trong số lượng cần quay và không chịu các bộ lọc khác. Loại trừ dùng dấu phẩy hoặc khoảng trắng, gạch nối cho một đoạn (20-25). Nhiều chữ số thì số chỉ cần chứa một trong các chữ số.':
+      'Required numbers always appear in the roll, take one of the slots, and ignore the other filters. Exclusions use commas or spaces, and a dash for a range (20-25). With several digits, a number only needs to contain one of them.',
+    'Số cần tìm': 'Numbers to find', 'Số lượng cần quay': 'How many numbers', 'Số riêng': 'Extra number',
+    'Số riêng là bóng xanh, lấy trong dãy riêng và không chịu các bộ lọc.': 'The extra number is the blue ball, drawn from its own range and ignoring the filters.',
+    'Số riêng từ': 'Extra number from', 'Số riêng đến': 'Extra number to', 'Số vé quay một lần': 'Tickets per roll', 'Thiết lập': 'Settings',
+    'Tổng sát trung bình thật (chênh tối đa ±)': 'Sum close to real average (max diff ±)', 'Chỉ dùng khi chọn mẫu nhanh có kết quả thật (trừ Daily Keno): giữ tổng các số trong khoảng trung bình thật ± giá trị này.': 'Only with a quick preset that has real results (not Daily Keno): keep the sum within the real average ± this value.',
+    'Mọi kết quả dưới đây tính trực tiếp từ các kỳ đã quay trong ứng dụng, so với mức ngẫu nhiên thuần túy.': 'Everything below is computed directly from the draws in the app, compared with pure chance.',
+    'Dãy từ 3 số gốc': 'Sets from 3 seed numbers', 'Phân tích Keno / Pick': 'Keno / Pick analysis', 'Dãy tự chọn (không bắt buộc, thêm vào nhóm số)': 'Your own set (optional, added to the pool)', 'Tìm lại dãy': 'Find again',
+    'Phân tích': 'Analysis', 'Phân tích xác suất': 'Probability analysis', 'Phân tích xác suất từ kết quả thật': 'Probability analysis from real results', 'Game phân tích': 'Game to analyze',
+    'Thêm kết quả kỳ mới': 'Add a new draw', 'Thống kê': 'Statistics', 'Tra cứu': 'Lookup', 'Tra cứu kết quả đã ra': 'Look up past results',
+    'Tính cả số bonus': 'Include bonus numbers', 'Tắt': 'Off', 'Tổng các số từ': 'Sum of numbers from', 'Tổng các số đến': 'Sum of numbers to',
+    'Tổng tính trên các số chính của mỗi vé. Lọc theo kết quả đã ra dựa vào dữ liệu thật của loại xổ số đã chọn. Đây chỉ là cách thu hẹp dãy số, không làm tăng cơ hội trúng.':
+      'The sum is taken over each ticket’s main numbers. Filtering by past results uses the real data of the chosen game. This only narrows the pool and does not improve your odds.',
+    'Từ ngày': 'From', 'Từ số': 'From', 'Xem thêm': 'Show more', 'Xóa lịch sử': 'Clear history', 'Xếp hạng': 'Ranking', 'Ít nhất': 'Least drawn',
+    'Đến ngày': 'To', 'Đến số': 'To', 'Đối chiếu với các kỳ đã ra': 'Compare with past draws', 'Xóa': 'Delete',
+    /* thông báo */
+    'Bạn chưa quay lượt nào. Quay vài lượt ở trên để xem số nào ra nhiều, ra ít và lâu chưa ra.': 'You have no rolls yet. Roll a few times to see which numbers come up most, least and longest ago.',
+    'Cao nhất': 'Best match', 'Chưa ra': 'Not drawn', 'Chỉ còn': 'Only', 'Chọn ngày quay.': 'Pick the draw date.',
+    'Các lượt bạn đã quay trong ứng dụng.': 'Rolls you made in this app.', 'Các số chính không được trùng nhau.': 'Main numbers must be different.',
+    'Dãy số riêng: số bắt đầu phải nhỏ hơn hoặc bằng số kết thúc.': 'Extra range: the start must be less than or equal to the end.',
+    'Không còn số nào thỏa các bộ lọc. Hãy nới lỏng bộ lọc.': 'No numbers left after the filters. Loosen the filters.',
+    'Không có lượt nào trong khoảng thời gian này.': 'No rolls in this time range.',
+    'Không tải được nguồn cập nhật. Có thể thêm kỳ mới thủ công ở mục bên dưới.': 'Could not load the update source. You can add new draws by hand below.',
+    'Kết quả thật năm 2026, các kỳ đến 14–21/11/2026, lấy từ ca.lottonumbers.com. Các kỳ gần nhất và vài kỳ cũ đã đối chiếu với nguồn thứ hai (lottery.ca, WCLC, OLG, lotteryextreme). Lotto Max đổi sang dãy 1–52 từ kỳ 14/4/2026 nên tách thành hai nhóm. Daily Keno, Pick 3 và Pick 4 (trưa và tối) có từ 12 đến 21/11/2026, lấy từ lotteryguru.com. Các kỳ 20–21/11 của Lotto Max, Lotto 6/49, Ontario 49 và Lottario cũng lấy từ lotteryguru.com. Thêm kỳ mới ở cuối mục này.':
+      'Real 2026 results, draws up to 14–21/11/2026, from ca.lottonumbers.com. The latest draws and some older ones were cross-checked against a second source (lottery.ca, WCLC, OLG, lotteryextreme). Lotto Max moved to a 1–52 range from 14/4/2026, so it is split into two groups. Daily Keno, Pick 3 and Pick 4 (midday and evening) are included for 12 to 21/11/2026, from lotteryguru.com. The 20–21/11 draws of Lotto Max, Lotto 6/49, Ontario 49 and Lottario are also from lotteryguru.com. Add new draws at the end of this section.',
+    'Kỳ này đã có trong dữ liệu.': 'This draw is already in the data.', 'Kỳ vọng/số': 'Expected/number', 'Lượt quay': 'Rolls', 'Lịch sử chỉ lưu trên trình duyệt này.': 'History is stored in this browser only.',
+    'Lịch sử lưu riêng trong tài khoản của bạn và có trên mọi thiết bị.': 'History is saved privately in your account and available on every device.',
+    'Chưa lưu được lịch sử. Dữ liệu sẽ mất khi đóng trang.': 'History could not be saved. Data will be lost when you close the page.',
+    'Đang kết nối nơi lưu lịch sử…': 'Connecting to history storage…', 'Nhập ít nhất một vé.': 'Enter at least one ticket.',
+    'Nhập đủ hai đầu của dãy số.': 'Enter both ends of the range.', 'Nhập đủ hai đầu của dãy số riêng.': 'Enter both ends of the extra range.',
+    'Số bắt đầu phải nhỏ hơn hoặc bằng số kết thúc.': 'The start must be less than or equal to the end.', 'Số kỳ quay': 'Draws', 'Số chính': 'Main numbers',
+    'Dãy số tối đa 1.000.000 số.': 'The range can hold at most 1,000,000 numbers.', 'Dãy số riêng tối đa 1.000.000 số.': 'The extra range can hold at most 1,000,000 numbers.',
+    'Loại xổ số không hợp lệ.': 'Invalid lottery game.', 'Chưa có kỳ mới': 'No new draws', 'Đang kiểm tra kỳ mới...': 'Checking for new draws...',
+    'Đang offline, chưa cập nhật được.': 'Offline, cannot update yet.', 'Đã sao chép': 'Copied', 'Đã ra': 'Drawn', 'Bấm lần nữa để xóa': 'Tap again to delete',
+    'Bấm lần nữa để xóa hết': 'Tap again to clear all', 'Chưa có số nào.': 'No numbers yet.', 'Chưa ra lượt nào': 'Never drawn', 'chưa ra': 'not drawn',
+    'vừa ra ở lượt gần nhất': 'drawn in the latest one', 'ra ở lượt gần nhất': 'drawn in the latest one', 'Tùy chỉnh': 'Custom', 'số bonus': 'bonus number',
+    'Không có lượt nào khớp. Thử đổi sang Có một trong các số hoặc mở rộng thời gian.': 'No matches. Try “Any of the numbers” or widen the time range.',
+    'Daily Keno: OLG rút 20 số từ 1–70, người chơi chọn 2 đến 10 số. Pick 3 và Pick 4: rút 3 hoặc 4 chữ số từ 0–9, được trùng chữ số và thứ tự có ý nghĩa. Cả ba loại rút hai lần mỗi ngày, không có số bonus.':
+      'Daily Keno: OLG draws 20 numbers from 1–70 and players pick 2 to 10. Pick 3 and Pick 4: 3 or 4 digits from 0–9, digits may repeat and order matters. All three are drawn twice a day and have no bonus number.',
+    'Trưa': 'Midday', 'Tối': 'Evening', 'Buổi quay': 'Draw session', 'Buổi trưa (midday)': 'Midday', 'Buổi tối (evening)': 'Evening',
+    'Lotto Max': 'Lotto Max'
+  };
+  /* Quy tắc cho thông báo có số: [mẫu, thay thế]. $1.. là nhóm bắt được. */
+  var RX = [
+    [/^(\d+) lượt · ([\d.,]+%)$/, '$1 times · $2'], [/^(\d+) ngày$/, '$1 days'], [/^(\d+) đến (\d+)$/, '$1 to $2'],
+    [/^(\d+) hoặc (\d+)$/, '$1 or $2'], [/^(\d+): (\d+) lượt$/, '$1: $2 times'],
+    [/^Nhập số cần tìm, ví dụ (.+)$/, 'Numbers to find, e.g. $1'],
+    [/^Cần (\d+) số: (\d+) số chính rồi (số bonus|Grand Number)\.$/, function (m, a, b, c) { return 'Need ' + a + ' numbers: ' + b + ' main numbers then the ' + (c === 'Grand Number' ? c : 'bonus') + '.'; }],
+    [/^Grand Number phải từ (\d+) đến (\d+)\.$/, 'The Grand Number must be from $1 to $2.'],
+    [/^Số bonus phải từ (\d+) đến (\d+) và khác các số chính\.$/, 'The bonus must be from $1 to $2 and differ from the main numbers.'],
+    [/^Số chính phải từ (\d+) đến (\d+)\.$/, 'Main numbers must be from $1 to $2.'],
+    [/^Số bắt buộc \((\d+)\) nhiều hơn số lượng cần quay \((\d+)\)\.$/, 'Required numbers ($1) exceed how many numbers to roll ($2).'],
+    [/^Số bắt buộc phải nằm trong dãy từ (\d+) đến (\d+)\.$/, 'Required numbers must be within $1 to $2.'],
+    [/^Không tạo được vé có tổng từ (\S+) đến (\S+)\. Hãy nới khoảng tổng hoặc bộ lọc\.$/, 'Could not build a ticket with a sum from $1 to $2. Widen the sum range or the filters.'],
+    [/^(.+) · (\d+)–(\d+) \((\d+) kỳ\)$/, '$1 · $2–$3 ($4 draws)'], [/^(.+) · (\d+)–(\d+) \((\d+) lượt\)$/, function (m, g, a, b, n) { return (g === 'Tùy chỉnh' ? 'Custom' : g) + ' · ' + a + '–' + b + ' (' + n + ' rolls)'; }],
+    [/^Kết quả: (.+)\. Số bonus: (\d+)$/, 'Result: $1. Bonus: $2'], [/^Kết quả: (.+)\. Số riêng: (\d+)$/, 'Result: $1. Extra: $2'],
+    [/^Kết quả: (.+)$/, 'Result: $1'], [/^(.+) cần 20 số khác nhau từ (\d+) đến (\d+)\.$/, '$1 needs 20 different numbers from $2 to $3.'],
+    [/^(.+) cần (\d+) chữ số từ (\d+) đến (\d+)\.$/, '$1 needs $2 digits from $3 to $4.'],
+    [/^Vé (\d+) cần đúng (\d+) chữ số từ (\d+) đến (\d+)\.$/, 'Ticket $1 needs exactly $2 digits from $3 to $4.'],
+    [/^Vé (\d+) cần từ 2 đến 10 số khác nhau từ (\d+) đến (\d+)\.$/, 'Ticket $1 needs 2 to 10 different numbers from $2 to $3.'],
+    [/^chữ số đúng vị trí · Straight: (\d+) kỳ · Box: (\d+) kỳ$/, 'digits in the right place · Straight: $1 · Box: $2'],
+    [/^Vé (\d+)$/, 'Ticket $1'], [/^Vé (\d+) cần ít nhất (\d+) số chính\.$/, 'Ticket $1 needs at least $2 main numbers.'],
+    [/^Xem thêm \((\d+)\)$/, 'Show more ($1)'], [/^cách (\d+) lượt$/, '$1 draws ago'], [/^trong (\d+) lượt$/, 'in $1 draws'],
+    [/^Ngoài dãy (\d+)–(\d+)$/, 'Outside $1–$2'], [/^và (\d+) số khác$/, 'and $1 more numbers'],
+    [/^Chưa tính (\d+) số chưa ra lượt nào\. Xem mục Lâu chưa ra\.$/, 'Not counting $1 numbers that never came up. See Overdue.'],
+    [/^Tìm thấy (\d+)\/(\d+) lượt$/, 'Found $1/$2'], [/^Tất cả (\d+) lượt trong khoảng đã chọn$/, 'All $1 in the selected range'],
+    [/^Chỉ còn$/, 'Only'],
+    [/^số hợp lệ( · có sẵn [\d, ]+)?( \+ 1 bonus)?( · số riêng [\d–]+)?$/, function (m, a, b, c) {
+      return 'valid numbers' + (a ? ' · includes ' + a.replace(' · có sẵn ', '') : '') + (b ? ' + 1 bonus' : '') + (c ? ' · extra ' + c.replace(' · số riêng ', '') : '');
+    }],
+    [/^số hợp lệ, ít hơn (\d+) số cần quay( \(gồm số bonus\))?\. Giảm số lượng hoặc bật cho phép trùng số\.$/, function (m, n, b) { return 'valid numbers, fewer than the ' + n + ' needed' + (b ? ' (including the bonus)' : '') + '. Lower the count or allow repeats.'; }],
+    [/^số \(trùng đủ một kỳ\) · (\d+)\/(\d+) kỳ trúng từ (\d+) số$/, '(a full match in one draw) · $1/$2 draws matched $3+ numbers'],
+    [/^số · (\d+)\/(\d+) kỳ trúng từ (\d+) số$/, '· $1/$2 draws matched $3+ numbers'], [/^số$/, 'numbers'],
+    [/^Đối chiếu (\d+) vé với (\d+) kỳ (.+)\.$/, 'Compared $1 tickets with $2 $3 draws.'],
+    [/^Chưa có kết quả nào của (.+)\.$/, 'No results yet for $1.'],
+    [/^Đã lưu kết quả (.+) ngày (.+)\.$/, 'Saved the $1 result for $2.'],
+    [/^Đã thêm (\d+) kỳ mới · (.+)$/, 'Added $1 new draws · $2'], [/^Chưa có kỳ mới · (.+)$/, 'No new draws · $1'],
+    [/^(\d+) số hợp lệ \+ 1 bonus$/, '$1 valid numbers + 1 bonus'], [/^(\d+) số hợp lệ$/, '$1 valid numbers']
+  ];
+  var lang = 'vi', ATT = ['placeholder', 'aria-label', 'title'];
+  function tr(vi) {
+    if (Object.prototype.hasOwnProperty.call(EN, vi)) return EN[vi];
+    for (var i = 0; i < RX.length; i++) { if (RX[i][0].test(vi)) { return vi.replace(RX[i][0], RX[i][1]).replace(/(\d),(\d)%/, '$1.$2%'); } }
+    return vi;
+  }
+  function doText(n) {
+    var v = n.nodeValue;
+    if (n.__en === v) return;
+    if (lang !== 'en') { n.__en = undefined; return; }
+    var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(v);
+    if (!m[2]) return;
+    var e = tr(m[2]);
+    if (e !== m[2]) { n.__vi = v; n.__en = m[1] + e + m[3]; n.nodeValue = n.__en; } else n.__en = undefined;
+  }
+  function doAttr(el, a) {
+    var v = el.getAttribute(a);
+    if (v === null || (el.__aen && el.__aen[a] === v)) return;
+    if (lang !== 'en') return;
+    var e = tr(v);
+    if (e !== v) { el.__avi = el.__avi || {}; el.__aen = el.__aen || {}; el.__avi[a] = v; el.__aen[a] = e; el.setAttribute(a, e); }
+  }
+  function walk(root) {
+    if (root.nodeType === 3) { doText(root); return; }
+    if (root.nodeType !== 1 || root.tagName === 'SCRIPT' || root.tagName === 'STYLE') return;
+    ATT.forEach(function (a) { if (root.hasAttribute(a)) doAttr(root, a); });
+    for (var c = root.firstChild; c; c = c.nextSibling) walk(c);
+  }
+  function restore(root) {
+    if (root.nodeType === 3) { if (root.__en !== undefined && root.nodeValue === root.__en) root.nodeValue = root.__vi; root.__en = undefined; return; }
+    if (root.nodeType !== 1) return;
+    if (root.__avi) { Object.keys(root.__avi).forEach(function (a) { if (root.getAttribute(a) === root.__aen[a]) root.setAttribute(a, root.__avi[a]); }); root.__avi = root.__aen = null; }
+    for (var c = root.firstChild; c; c = c.nextSibling) restore(c);
+  }
+  var mo = new MutationObserver(function (list) {
+    if (lang !== 'en') return;
+    list.forEach(function (m) {
+      if (m.type === 'characterData') doText(m.target);
+      else if (m.type === 'attributes') doAttr(m.target, m.attributeName);
+      else Array.prototype.forEach.call(m.addedNodes, walk);
+    });
+  });
+  mo.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ATT });
+  function setLang(l) {
+    lang = l === 'en' ? 'en' : 'vi';
+    document.documentElement.lang = lang;
+    if (lang === 'en') { walk(document.body); } else { restore(document.body); }
+    var t = document.querySelector('title');
+    if (t) { if (lang === 'en') { t.__vi = t.__vi || t.textContent; t.textContent = tr(t.__vi); } else if (t.__vi) t.textContent = t.__vi; }
+    $('lang-btn').textContent = lang === 'en' ? 'Tiếng Việt' : 'English';
+    lsSet('quayso.lang', lang);
+    setTheme(theme); $('snd-btn').textContent = sndLabel();
+    refresh(); renderStats(); renderHistory();
+    if (!$('view-prob').hidden) renderProb();
+    if (state.last.length && !state.rolling) renderResult(state.last, state.lastBonus, state.lastExtra);
+    if ($('ck-out').innerHTML) runCheck();
+    renderTickets(); renderSeed(); renderKp();
+  }
+  /* Sáng / tối / theo hệ thống */
+  var THEMES = ['auto', 'light', 'dark'], theme = 'auto';
+  var THEME_NAME = { vi: { auto: 'Giao diện: tự động', light: 'Giao diện: sáng', dark: 'Giao diện: tối' }, en: { auto: 'Theme: auto', light: 'Theme: light', dark: 'Theme: dark' } };
+  function setTheme(t) {
+    theme = THEMES.indexOf(t) === -1 ? 'auto' : t;
+    if (theme === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', theme);
+    $('theme-btn').textContent = THEME_NAME[lang][theme];
+    lsSet('quayso.theme', theme);
+  }
+  /* Âm thanh nhẹ khi quay (WebAudio, mặc định tắt) */
+  var sfx = { on: false, ctx: null,
+    beep: function (f, d, v) {
+      if (!this.on) return;
+      try {
+        var C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+        if (!this.ctx) this.ctx = new C();
+        var c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+        o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(v || 0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.02);
+      } catch (e) {}
+    },
+    tick: function (k) { this.beep(480 + k * 45, 0.07, 0.04); },
+    done: function () { var s = this; s.beep(784, 0.18, 0.05); setTimeout(function () { s.beep(1047, 0.28, 0.05); }, 130); }
+  };
+  function sndLabel() { return (lang === 'en' ? 'Sound: ' : 'Âm thanh: ') + (sfx.on ? (lang === 'en' ? 'on' : 'bật') : (lang === 'en' ? 'off' : 'tắt')); }
+  $('snd-btn').addEventListener('click', function () { sfx.on = !sfx.on; lsSet('quayso.snd', sfx.on ? '1' : '0'); this.textContent = sndLabel(); sfx.tick(2); });
+  $('theme-btn').addEventListener('click', function () { setTheme(THEMES[(THEMES.indexOf(theme) + 1) % 3]); });
+  $('lang-btn').addEventListener('click', function () { setLang(lang === 'en' ? 'vi' : 'en'); $('snd-btn').textContent = sndLabel(); });
+  sfx.on = lsGet('quayso.snd') === '1';
+
+
+  /* ---------- Phân tích xác suất ---------- */
+  var PG_GAMES = ['Lotto 6/49', 'Ontario 49', 'Lottario', 'Lotto Max', 'Daily Grand', 'Daily Keno', 'Pick 3', 'Pick 4'];
+  function L(vi, en) { return lang === 'en' ? en : vi; }
+  function comb(n, k) { if (k < 0 || k > n) return 0; var r = 1, i; k = Math.min(k, n - k); for (i = 1; i <= k; i++) r = r * (n - k + i) / i; return Math.round(r); }
+  function chiP(x, df) { var z = (Math.pow(x / df, 1 / 3) - (1 - 2 / (9 * df))) / Math.sqrt(2 / (9 * df)); var a = Math.abs(z), tt = 1 / (1 + 0.2316419 * a), d = 0.3989423 * Math.exp(-a * a / 2), p = d * tt * (0.3193815 + tt * (-0.3565638 + tt * (1.781478 + tt * (-1.821256 + tt * 1.330274)))); return z > 0 ? p : 1 - p; }
+  function fnum(x, d) { return x.toLocaleString(lang === 'en' ? 'en-US' : 'vi-VN', { maximumFractionDigits: d === undefined ? 0 : d }); }
+  function oneIn(p) { return p > 0 ? L('1 trên ', '1 in ') + fnum(1 / p, p > 0.01 ? 1 : 0) : '—'; }
+  function pgRow(label, obs, theo, txt) { return '<div class="pg-row"><span>' + label + '</span><div class="pg-bar" style="--w:' + Math.min(100, obs * 100).toFixed(1) + '%;--t:' + Math.min(100, theo * 100).toFixed(1) + '%"><i></i><s></s></div><span>' + txt + '</span></div>'; }
+  function pgMetrics(a) { return '<div class="metrics">' + a.map(function (m) { return metric(m[0], m[1]); }).join('') + '</div>'; }
+  function pgChi(chi, df, p, exp, extra) {
+    var fair = p >= 0.05;
+    return '<section class="card"><span class="lbl">' + L('1. Các số có ra đều không?', '1. Are the numbers drawn evenly?') + '</span><p class="pg-p">'
+      + (fair ? '<span class="pg-ok">' + L('Phù hợp với quay ngẫu nhiên.', 'Consistent with a random draw.') + '</span> ' : '<span class="pg-warn">' + L('Có chênh lệch đáng chú ý.', 'A noticeable deviation.') + '</span> ')
+      + L('Kiểm định chi-bình phương: χ² = ', 'Chi-square test: χ² = ') + fnum(chi, 1) + L(', bậc tự do ', ', degrees of freedom ') + df + ', p ≈ ' + fnum(p, 2) + '. '
+      + L('p càng gần 0 càng đáng nghi; từ 0,05 trở lên là bình thường. Mỗi số kỳ vọng ra khoảng ', 'The closer p is to 0 the more suspicious; 0.05 or more is normal. Each value is expected about ') + fnum(exp, 1) + L(' lần.', ' times.') + '</p>' + (extra || '') + '</section>';
+  }
+  function pgApply(game, lo, hi) {
+    return '<p class="hint">' + L('Khoảng tổng gợi ý ', 'Suggested sum range ') + lo + '–' + hi + '. <button type="button" class="link-btn" id="pg-apply" data-g="' + game + '" data-lo="' + lo + '" data-hi="' + hi + '">' + L('Áp vào bộ lọc tổng', 'Apply to the sum filter') + '</button> <span id="pg-applied"></span></p>';
+  }
+  function pgTips(items) { return '<section class="card"><span class="lbl">' + L('Gợi ý cho ', 'Suggestions for ') + '</span><ul class="pg-list">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul><p class="hint">' + L('Phân tích mô tả dữ liệu, không phải lời khuyên tài chính và không bảo đảm trúng.', 'This analysis describes the data. It is not financial advice and does not guarantee a win.') + '</p></section>'; }
+  function pgSumRows(mean, mu, sd, inSd) {
+    return '<tr><td>' + L('Tổng trung bình', 'Average sum') + '</td><td>' + fnum(mean, 1) + '</td><td>' + fnum(mu, 1) + '</td></tr>'
+      + '<tr><td>' + L('Tổng trong ±1 độ lệch (', 'Sum within ±1 deviation (') + fnum(mu - sd) + '–' + fnum(mu + sd) + ')</td><td>' + fnum(inSd * 100) + '%</td><td>68%</td></tr>';
+  }
+  function renderProb() {
+    var sel = $('pg-game'), body = $('pg-body');
+    if (!sel.options.length) { PG_GAMES.forEach(function (g) { var o = document.createElement('option'); o.value = g; o.textContent = g; sel.appendChild(o); }); }
+    var game = sel.value || PG_GAMES[0], pick = PICK[game] || 0, keno = game === 'Daily Keno';
+    var recs = realList().filter(function (r) { return r.g === game && r.n && r.n.length && typeof r.min === 'number'; }).sort(function (a, b) { return a.t - b.t; });
+    if (recs.length) { var L0 = recs[recs.length - 1]; recs = recs.filter(function (r) { return r.min === L0.min && r.max === L0.max && r.n.length === L0.n.length; }); }
+    if (recs.length < 20) { body.innerHTML = '<section class="card"><p class="empty-note">' + L('Chưa đủ dữ liệu thật (cần ít nhất 20 kỳ) để phân tích ', 'Not enough real data (at least 20 draws needed) to analyze ') + game + '.</p></section>'; return; }
+    body.innerHTML = pick ? probPick(game, recs, pick) : probNum(game, recs, keno);
+    var ap = $('pg-apply');
+    if (ap) ap.addEventListener('click', function () { applySum(ap.dataset.g, +ap.dataset.lo, +ap.dataset.hi); });
+  }
+  function applySum(game, lo, hi) {
+    var b = Array.prototype.filter.call($('presets').children, function (x) { return x.textContent === game; })[0];
+    if (b && !state.rolling) b.click();
+    $('sum-min').value = lo; $('sum-max').value = hi;
+    $('sum-min').dispatchEvent(new Event('input', { bubbles: true }));
+    var m = $('pg-applied'); if (m) m.textContent = L('Đã áp: tab Quay số > Bộ lọc nâng cao > Tổng các số.', 'Applied: Roll tab > Advanced filters > Sum of numbers.');
+  }
+  /* Lotto, Keno */
+  function probNum(game, recs, keno) {
+    var last = recs[recs.length - 1], k = last.n.length, mn = last.min, mx = last.max, N = mx - mn + 1, nd = recs.length, hasB = last.b !== null && last.b !== undefined, hasG = last.x !== null && last.x !== undefined, i, v, h = '';
+    var cnt = {}, odd = {}, sums = [], cons = 0, ov = [], hi = 0, over = 0, oTot = 0, lastSeen = {}, oddN = 0, lowN = Math.max(0, Math.min(31, mx) - mn + 1);
+    for (v = mn; v <= mx; v++) if (v % 2) oddN++;
+    recs.forEach(function (r, idx) {
+      var s = r.n.slice().sort(function (a, b) { return a - b; }), sum = 0, o = 0, c = false, j;
+      s.forEach(function (x) { cnt[x] = (cnt[x] || 0) + 1; sum += x; if (x % 2) o++; });
+      for (j = 1; j < s.length; j++) if (s[j] - s[j - 1] === 1) c = true;
+      if (c) cons++; odd[o] = (odd[o] || 0) + 1; sums.push(sum);
+      if (s[s.length - 1] <= 31) hi++;
+      if (idx) { var pv = recs[idx - 1].n; ov.push(s.filter(function (x) { return pv.indexOf(x) >= 0; }).length); }
+      for (var q = mn; q <= mx; q++) { if (lastSeen[q] !== undefined && idx - lastSeen[q] - 1 >= 12) { oTot++; if (r.n.indexOf(q) >= 0) over++; } }
+      r.n.forEach(function (x) { lastSeen[x] = idx; });
+    });
+    var exp = nd * k / N, chi = 0; for (v = mn; v <= mx; v++) chi += Math.pow((cnt[v] || 0) - exp, 2) / exp;
+    var p = chiP(chi, N - 1), fair = p >= 0.05, top = [];
+    for (v = mn; v <= mx; v++) top.push([v, cnt[v] || 0]);
+    top.sort(function (a, b) { return b[1] - a[1] || a[0] - b[0]; });
+    var hot = top.slice(0, 3), cold = top.slice(-3).reverse(), t = L(' lần)', ' times)');
+    var mu = k * (mn + mx) / 2, sd = Math.sqrt(k * (N * N - 1) / 12 * (N - k) / (N - 1));
+    var meanS = sums.reduce(function (a, b) { return a + b; }, 0) / nd, inSd = sums.filter(function (s) { return Math.abs(s - mu) <= sd; }).length / nd;
+    var total = comb(N, k) * (hasG ? 7 : 1);
+    function pm(m) { return comb(k, m) * comb(N - k, k - m) / comb(N, k); }
+    var p2 = 0; for (i = 2; i < k; i++) p2 += pm(i) * (hasB ? (k - i) / (N - k) : 0);
+    if (hasG) p2 = (1 - pm(0) - pm(1)) / 7;
+    var theoCons = 1 - comb(N - k + 1, k) / comb(N, k), theoLow = mx >= 32 ? comb(lowN, k) / comb(N, k) : 0, base = k / N;
+
+    h += pgMetrics([[nd, L('Số kỳ phân tích', 'Draws analyzed')], [N + L(' số · chọn ', ' numbers · pick ') + k, L('Dãy ', 'Range ') + mn + '–' + mx], [fnum(p, 2), L('Chỉ số p (đều?)', 'p-value (even?)')], [fair ? L('Ngẫu nhiên', 'Random') : L('Đáng chú ý', 'Notable'), L('Kết luận', 'Verdict')]]);
+    h += pgChi(chi, N - 1, p, exp, '<p class="hint">' + L('Ra nhiều nhất: ', 'Most drawn: ') + hot.map(function (a) { return a[0] + ' (' + a[1] + t; }).join(', ') + L('. Ra ít nhất: ', '. Least drawn: ') + cold.map(function (a) { return a[0] + ' (' + a[1] + t; }).join(', ') + L('. Với từng ấy số, vài số "nóng" hoặc "nguội" là chuyện ngẫu nhiên thường gặp.', '. With this many numbers, a few "hot" or "cold" ones are normal chance.') + '</p>');
+
+    h += '<div class="pg-cols"><section class="card"><span class="lbl">' + L('2. Chẵn lẻ: thực tế (thanh) và lý thuyết (vạch)', '2. Odd/even: actual (bar) and theory (tick)') + '</span>';
+    var from = 0, to = k; if (keno) { from = 4; to = 16; }
+    for (i = from; i <= to; i++) { var th = comb(oddN, i) * comb(N - oddN, k - i) / comb(N, k), ob = (odd[i] || 0) / nd; h += pgRow(i + L(' số lẻ', ' odd'), ob, th, fnum(ob * 100) + '% · ' + L('lý thuyết ', 'theory ') + fnum(th * 100) + '%'); }
+    h += '</section><section class="card"><span class="lbl">' + L('3. Cấu trúc dãy số', '3. Structure') + '</span><div class="pg-tbl-wrap"><table class="pg-tbl"><tr><th>' + L('Đặc điểm', 'Feature') + '</th><th>' + L('Thực tế', 'Actual') + '</th><th>' + L('Lý thuyết', 'Theory') + '</th></tr>'
+      + pgSumRows(meanS, mu, sd, inSd)
+      + (keno ? '' : '<tr><td>' + L('Có cặp số liền nhau', 'Has consecutive pair') + '</td><td>' + fnum(cons / nd * 100) + '%</td><td>' + fnum(theoCons * 100) + '%</td></tr>')
+      + '<tr><td>' + L('Trùng số kỳ trước (TB)', 'Repeats from previous draw (avg)') + '</td><td>' + fnum(ov.reduce(function (a, b) { return a + b; }, 0) / ov.length, 2) + '</td><td>' + fnum(k * k / N, 2) + '</td></tr>'
+      + (!keno && mx >= 32 ? '<tr><td>' + L('Cả ' + k + ' số đều ≤ 31', 'All ' + k + ' numbers ≤ 31') + '</td><td>' + fnum(hi / nd * 100, 1) + '%</td><td>' + fnum(theoLow * 100, 1) + '%</td></tr>' : '')
+      + '</table></div>' + (keno ? '' : pgApply(game, Math.round(mu - sd), Math.round(mu + sd))) + '</section></div>';
+
+    var ohit = oTot ? over / oTot : 0;
+    h += '<section class="card"><span class="lbl">' + L('4. Số "lâu chưa ra" có sắp ra không?', '4. Does an "overdue" number come up soon?') + '</span><p class="pg-p">' + L('Xét mọi lần một số vắng từ 12 kỳ trở lên (', 'Every time a number was absent for 12 or more draws (') + fnum(oTot) + L(' trường hợp): kỳ sau nó ra ', ' cases): it appeared in the next draw ') + '<b>' + fnum(ohit * 100, 1) + '%</b>' + L(', mức nền là ', ', the baseline is ') + '<b>' + fnum(base * 100, 1) + '%</b>. '
+      + (oTot < 30 ? L('Chưa đủ trường hợp để kết luận (cần thêm kỳ).', 'Too few cases to conclude (more draws needed).') : Math.abs(ohit - base) < 0.03 ? '<span class="pg-ok">' + L('Gần như bằng nhau', 'Almost equal') + '</span>' + L(', nên vắng lâu không làm số đó dễ ra hơn.', ', so being absent longer does not make it more likely.') : L('Chênh lệch nhỏ và không đủ để dự đoán.', 'The difference is small and not enough to predict.')) + '</p></section>';
+
+    h += '<div class="pg-cols"><section class="card"><span class="lbl">' + L('5. Xác suất thật cho một vé', '5. Real probabilities for one ticket') + '</span>';
+    if (keno) {
+      h += '<div class="pg-tbl-wrap"><table class="pg-tbl"><tr><th>' + L('Chọn', 'Pick') + '</th><th>' + L('Trùng đủ', 'All hit') + '</th><th>' + L('Tần suất', 'Frequency') + '</th></tr>';
+      for (i = 2; i <= 10; i += (i < 4 ? 2 : 2)) { var pp = comb(20, i) / comb(N, i); h += '<tr><td>' + i + L(' số', ' spots') + '</td><td>' + (pp * 100 < 0.0001 ? '<0.0001' : fnum(pp * 100, 4)) + '%</td><td>' + oneIn(pp) + '</td></tr>'; }
+      h += '</table></div><p class="hint">' + L('Chọn s số, kỳ vọng trùng ', 'Picking s numbers, expected hits ') + L('s × 20 / 70 (ví dụ 10 số: ', 's × 20 / 70 (e.g. 10 spots: ') + fnum(10 * 20 / 70, 1) + ').</p></section>';
+    } else {
+      h += '<div class="pg-tbl-wrap"><table class="pg-tbl"><tr><th>' + L('Kết quả', 'Result') + '</th><th>' + L('Xác suất', 'Probability') + '</th><th>' + L('Tần suất', 'Frequency') + '</th></tr>';
+      for (i = Math.max(2, k - 4); i <= k; i++) { var q2 = pm(i) / (i === k && hasG ? 7 : 1); h += '<tr><td>' + L('Trùng ', 'Match ') + i + '/' + k + (i === k && hasG ? ' + Grand' : '') + '</td><td>' + (q2 * 100 < 0.001 ? '<0.001' : fnum(q2 * 100, 3)) + '%</td><td>' + oneIn(q2) + '</td></tr>'; }
+      h += '<tr><td>' + (hasG ? L('Trùng 2+ số và Grand Number', '2+ numbers and Grand Number') : hasB ? L('Trùng 2+ số và số bonus', '2+ numbers and bonus') : L('Trùng 2+ số', 'Match 2+ numbers')) + '</td><td>' + fnum(p2 * 100, 2) + '%</td><td>' + oneIn(p2) + '</td></tr></table></div><p class="hint">Jackpot: ' + oneIn(1 / total) + ' (' + fnum(total) + L(' tổ hợp).', ' combinations).') + '</p></section>';
+    }
+    h += '<section class="card"><span class="lbl">' + L('Một số cụ thể ra ít nhất 1 lần', 'A given number appears at least once') + '</span><div class="pg-tbl-wrap"><table class="pg-tbl"><tr><th>' + L('Sau', 'After') + '</th><th>' + L('Xác suất', 'Probability') + '</th></tr>'
+      + [1, 5, 10, 20, 50].map(function (n) { return '<tr><td>' + n + L(' kỳ', ' draws') + '</td><td>' + fnum((1 - Math.pow(1 - base, n)) * 100, 1) + '%</td></tr>'; }).join('')
+      + '</table></div><p class="hint">' + L('Mỗi kỳ, mỗi số có ', 'Each draw, each number has ') + fnum(base * 100, 1) + L('% cơ hội, dù trước đó đã ra hay chưa.', '% chance, whether or not it came up before.') + '</p></section></div>';
+
+    var tips = [
+      '<b>' + L('Không có cách tăng xác suất trúng.', 'Nothing raises your chance of winning.') + '</b> ' + L('Các kỳ quay độc lập; dữ liệu của bạn cũng không cho thấy số nóng, số nguội hay chu kỳ nào dự đoán được.', 'Draws are independent, and your data shows no hot, cold or cyclical numbers you could predict.')
+    ];
+    if (!keno) tips.push('<b>' + L('Tránh dãy phổ biến để ít phải chia giải:', 'Avoid popular combinations to share prizes less:') + '</b> ' + (mx >= 32 ? L('đừng chọn toàn số ≤ 31 (ngày sinh), tránh dãy liền nhau và hình dạng trên tờ vé; nên có ít nhất 2–3 số từ 32 trở lên.', 'do not pick all numbers ≤ 31 (birthdays), avoid runs and shapes on the slip; include at least 2–3 numbers from 32 up.') : L('tránh dãy liền nhau và hình dạng trên tờ vé.', 'avoid runs and shapes on the slip.')));
+    tips.push('<b>' + L('Dãy "giống thật":', 'Realistic combinations:') + '</b> ' + L('tổng khoảng ', 'sum about ') + fnum(mu - sd) + '–' + fnum(mu + sd) + (keno ? L(' (chứa ~68% kỳ).', ' (covers ~68% of draws).') : L(' (chứa ~68% kỳ). Dùng nút "Áp vào bộ lọc tổng" hoặc ô "Tổng sát trung bình thật" ở tab Quay số.', ' (covers ~68% of draws). Use the "Apply to the sum filter" button or the "Sum close to real average" field on the Roll tab.')));
+    tips.push('<b>' + L('Nhiều vé khác nhau', 'Several different tickets') + '</b> ' + L('tăng xác suất theo đúng số vé; đừng mua vé trùng số.', 'raise your chance in proportion to the number of tickets; do not buy duplicates.'));
+    tips.push('<b>' + L('Đặt ngân sách cố định.', 'Set a fixed budget.') + '</b> ' + L('Giải thưởng trung bình thấp hơn giá vé, hãy coi đây là giải trí.', 'The average prize is below the ticket price, so treat it as entertainment.'));
+    return h + pgTips(tips).replace(L('Gợi ý cho ', 'Suggestions for ') + '</span>', L('Gợi ý cho ', 'Suggestions for ') + game + '</span>');
+  }
+  /* Pick 3, Pick 4 */
+  function probPick(game, recs, k) {
+    var nd = recs.length, i, h = '', cnt = {}, sums = [], pat = {}, tot = 0;
+    for (i = 0; i < 10; i++) cnt[i] = 0;
+    function sig(a) { var c = {}; a.forEach(function (d) { c[d] = (c[d] || 0) + 1; }); return Object.keys(c).map(function (x) { return c[x]; }).sort(function (a, b) { return b - a; }).join('-'); }
+    function perms(s) { var f = [1, 1, 2, 6, 24], r = f[k]; s.split('-').forEach(function (c) { r /= f[+c]; }); return r; }
+    recs.forEach(function (r) { var s = 0; r.n.forEach(function (d) { cnt[d]++; s += d; tot++; }); sums.push(s); var g = sig(r.n); pat[g] = (pat[g] || 0) + 1; });
+    var exp = tot / 10, chi = 0; for (i = 0; i < 10; i++) chi += Math.pow(cnt[i] - exp, 2) / exp;
+    var p = chiP(chi, 9), fair = p >= 0.05, mu = 4.5 * k, sd = Math.sqrt(k * 8.25), meanS = sums.reduce(function (a, b) { return a + b; }, 0) / nd, inSd = sums.filter(function (s) { return Math.abs(s - mu) <= sd; }).length / nd;
+    var theo = {}, ALL = Math.pow(10, k), x, d, a;
+    for (x = 0; x < ALL; x++) { a = []; for (d = 0, i = x; d < k; d++, i = Math.floor(i / 10)) a.push(i % 10); var s2 = sig(a); theo[s2] = (theo[s2] || 0) + 1 / ALL; }
+    var keys = Object.keys(theo).sort(function (a, b) { return theo[b] - theo[a]; });
+    var names = { 3: { '1-1-1': L('3 chữ số khác nhau', 'All different'), '2-1': L('1 cặp trùng', 'One pair'), '3': L('Cả 3 giống nhau', 'Triple') }, 4: { '1-1-1-1': L('4 chữ số khác nhau', 'All different'), '2-1-1': L('1 cặp trùng', 'One pair'), '2-2': L('2 cặp trùng', 'Two pairs'), '3-1': L('3 giống nhau', 'Three alike'), '4': L('Cả 4 giống nhau', 'Four alike') } };
+    h += pgMetrics([[nd, L('Số kỳ phân tích', 'Draws analyzed')], [k + L(' chữ số', ' digits'), '0–9'], [fnum(p, 2), L('Chỉ số p (đều?)', 'p-value (even?)')], [fair ? L('Ngẫu nhiên', 'Random') : L('Đáng chú ý', 'Notable'), L('Kết luận', 'Verdict')]]);
+    var dg = []; for (i = 0; i < 10; i++) dg.push(i + ': ' + cnt[i]);
+    h += pgChi(chi, 9, p, exp, '<p class="hint">' + L('Số lần mỗi chữ số xuất hiện: ', 'Times each digit appeared: ') + dg.join(' · ') + '. ' + L('Mẫu nhỏ (', 'Small sample (') + nd + L(' kỳ) nên kết luận kém chắc.', ' draws), so conclusions are weak.') + '</p>');
+    h += '<div class="pg-cols"><section class="card"><span class="lbl">' + L('2. Kiểu dãy chữ số: thực tế (thanh) và lý thuyết (vạch)', '2. Digit pattern: actual (bar) and theory (tick)') + '</span>';
+    keys.forEach(function (g) { var ob = (pat[g] || 0) / nd; h += pgRow((names[k][g] || g), ob, theo[g], fnum(ob * 100) + '% · ' + L('lý thuyết ', 'theory ') + fnum(theo[g] * 100, 1) + '%'); });
+    h += '</section><section class="card"><span class="lbl">' + L('3. Tổng các chữ số', '3. Sum of digits') + '</span><div class="pg-tbl-wrap"><table class="pg-tbl"><tr><th>' + L('Đặc điểm', 'Feature') + '</th><th>' + L('Thực tế', 'Actual') + '</th><th>' + L('Lý thuyết', 'Theory') + '</th></tr>' + pgSumRows(meanS, mu, sd, inSd) + '</table></div>' + pgApply(game, Math.round(mu - sd), Math.round(mu + sd)) + '</section></div>';
+    h += '<section class="card"><span class="lbl">' + L('4. Xác suất thật cho một vé', '4. Real probabilities for one ticket') + '</span><div class="pg-tbl-wrap"><table class="pg-tbl"><tr><th>' + L('Cách chơi', 'Play') + '</th><th>' + L('Xác suất', 'Probability') + '</th><th>' + L('Tần suất', 'Frequency') + '</th></tr>'
+      + '<tr><td>Straight (' + L('đúng thứ tự', 'exact order') + ')</td><td>' + fnum(100 / ALL, 3) + '%</td><td>' + oneIn(1 / ALL) + '</td></tr>'
+      + keys.map(function (g) { var pb = perms(g) / ALL; return '<tr><td>Box · ' + (names[k][g] || g) + '</td><td>' + fnum(pb * 100, 2) + '%</td><td>' + oneIn(pb) + '</td></tr>'; }).join('')
+      + '</table></div><p class="hint">' + L('Box dễ trúng hơn Straight nhưng giải nhỏ hơn tương ứng; kiểu dãy có nhiều chữ số trùng thì ít tổ hợp hoán vị hơn.', 'Box wins more often than Straight but pays proportionally less; patterns with repeated digits have fewer permutations.') + '</p></section>';
+    return h + pgTips([
+      '<b>' + L('Không có cách tăng xác suất trúng.', 'Nothing raises your chance of winning.') + '</b> ' + L('Mỗi chữ số được quay độc lập từ 0 đến 9; kỳ trước không ảnh hưởng kỳ sau.', 'Each digit is drawn independently from 0 to 9; the previous draw has no effect on the next.'),
+      '<b>' + L('Chọn kiểu chơi theo ngân sách:', 'Pick the play style by budget:') + '</b> ' + L('Straight hiếm nhưng giải lớn, Box thường hơn nhưng giải nhỏ.', 'Straight is rarer with a big prize, Box is more frequent with a smaller prize.'),
+      '<b>' + L('Dãy "giống thật":', 'Realistic combinations:') + '</b> ' + L('tổng các chữ số khoảng ', 'digit sum about ') + fnum(mu - sd) + '–' + fnum(mu + sd) + '.',
+      '<b>' + L('Đặt ngân sách cố định.', 'Set a fixed budget.') + '</b> ' + L('Giải thưởng trung bình thấp hơn giá vé, hãy coi đây là giải trí.', 'The average prize is below the ticket price, so treat it as entertainment.')
+    ]).replace(L('Gợi ý cho ', 'Suggestions for ') + '</span>', L('Gợi ý cho ', 'Suggestions for ') + game + '</span>');
+  }
+  $('pg-game').addEventListener('change', renderProb);
+
+  function showTab(t) { $('view-roll').hidden = t !== 'roll'; $('view-stats').hidden = t !== 'stats'; $('view-prob').hidden = t !== 'prob'; if (t === 'prob') renderProb(); setPressed($('tabs'), t); try { sessionStorage.setItem('quayso.tab', t); } catch (e) {} }
+  $('tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) showTab(b.dataset.v); });
+  var t0 = 'roll'; try { t0 = (function (x) { return x === 'stats' || x === 'prob' ? x : 'roll'; })(sessionStorage.getItem('quayso.tab')); } catch (e) {}
+  showTab(t0);
+  buildCount();
+  renderHistory();
+  refresh();
+  renderStats();
+  setNote();
+  initStore();
+  setTheme(lsGet("quayso.theme") || "auto"); $("snd-btn").textContent = sndLabel();
+  if (lsGet("quayso.lang") === "en") setLang("en");
+})();
+</script>
