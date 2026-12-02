@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#d6342a">
+<title>Nhập kết quả xổ số</title>
+<style>
+  :root { --bg:#f2f4f8; --card:#fff; --fg:#151a23; --mut:#5b6575; --line:#d8dde6; --acc:#d6342a; --accfg:#fff; --soft:#e9edf4; --ok:#1f8a4c; --err:#b3261e; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0e1218; --card:#171c25; --fg:#eef1f6; --mut:#9aa4b4; --line:#2a313d; --acc:#ff5846; --accfg:#1a0705; --soft:#202733; --ok:#5fd08a; --err:#ff8a80; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:16px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left)); }
+  .app { max-width:520px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:20px; margin:4px 0 0; display:flex; align-items:center; gap:9px; }
+  h1::before { content:""; width:14px; height:14px; border-radius:50%; background:radial-gradient(circle at 32% 28%,#ff9b8f,#d9372b 62%); flex:none; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  label { font-size:12px; font-weight:600; color:var(--mut); display:flex; flex-direction:column; gap:4px; }
+  input, textarea { font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; width:100%; min-width:0; }
+  input:focus-visible, button:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  .seg { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+  .seg.two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .seg button { border:1px solid var(--line); background:var(--bg); color:var(--fg); border-radius:10px; padding:9px 4px; font:inherit; font-size:13px; font-weight:500; }
+  .seg button[aria-pressed="true"] { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+  .go { background:var(--acc); color:var(--accfg); border:0; border-radius:12px; padding:13px; font:inherit; font-size:16px; font-weight:600; }
+  .go:disabled { opacity:.5; }
+  .sub { background:transparent; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:9px 12px; font:inherit; }
+  .hint { color:var(--mut); font-size:12.5px; margin:0; }
+  .msg { margin:0; font-size:14px; min-height:1.3em; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  details > summary { cursor:pointer; font-weight:600; font-size:14px; }
+  ol { margin:0; padding-left:20px; font-size:13px; color:var(--mut); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Nhập kết quả xổ số</h1>
+
+  <section class="card" id="setup">
+    <details id="tokbox">
+      <summary id="toksum">Kết nối GitHub</summary>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+        <label>Mã truy cập GitHub (fine-grained token, chỉ repo quay-so-feed, quyền Contents: Read and write)
+          <input id="tok" type="password" autocomplete="off" placeholder="github_pat_...">
+        </label>
+        <div class="row"><button class="sub" id="tok-save" type="button">Lưu và kiểm tra</button><button class="sub" id="tok-del" type="button">Xóa mã</button></div>
+        <p class="hint">Mã chỉ lưu trên điện thoại này và chỉ gửi tới api.github.com. Không gửi mã cho ai khác.</p>
+      </div>
+    </details>
+    <p class="msg" id="tok-msg"></p>
+  </section>
+
+  <section class="card">
+    <label>Ngày quay <input id="date" type="date"></label>
+    <label>Loại vé</label>
+    <div class="seg" id="game" role="group" aria-label="Loại vé">
+      <button type="button" data-g="Lotto Max" aria-pressed="true">Lotto Max</button>
+      <button type="button" data-g="Lotto 6/49" aria-pressed="false">6/49</button>
+      <button type="button" data-g="Ontario 49" aria-pressed="false">Ontario 49</button>
+      <button type="button" data-g="Daily Grand" aria-pressed="false">Daily Grand</button>
+      <button type="button" data-g="Lottario" aria-pressed="false">Lottario</button>
+      <button type="button" data-g="Daily Keno" aria-pressed="false">Keno</button>
+      <button type="button" data-g="Pick 3" aria-pressed="false">Pick 3</button>
+      <button type="button" data-g="Pick 4" aria-pressed="false">Pick 4</button>
+    </div>
+    <div id="sesbox" hidden>
+      <label>Buổi quay</label>
+      <div class="seg two" id="ses" role="group" aria-label="Buổi quay">
+        <button type="button" data-s="mid" aria-pressed="true">Buổi trưa</button>
+        <button type="button" data-s="eve" aria-pressed="false">Buổi tối</button>
+      </div>
+    </div>
+    <label><span id="numlbl">Các số</span><input id="nums" type="text" inputmode="numeric" autocomplete="off"></label>
+    <p class="hint" id="numhint"></p>
+    <p class="hint" id="last"></p>
+    <button class="go" id="go" type="button">Đẩy lên GitHub</button>
+    <p class="msg" id="msg" role="status"></p>
+  </section>
+
+  <section class="card" id="histbox" hidden>
+    <b style="font-size:14px">Đã đẩy gần đây</b>
+    <ol id="hist"></ol>
+  </section>
+</div>
+
+<script>
+(function () {
+  var OWNER = 'CHitRui', REPO = 'quay-so-feed', PATH = 'draws.txt', BRANCH = 'main';
+  var $ = function (id) { return document.getElementById(id); };
+  var SPEC = {
+    'Lotto Max':  { k: 7, lo: 1, hi: 52, extra: 'bonus', hint: '7 số chính rồi số bonus (8 số, từ 1 đến 52).', ex: '5 9 10 20 25 34 45 32' },
+    'Lotto 6/49': { k: 6, lo: 1, hi: 49, extra: 'bonus', hint: '6 số chính rồi số bonus (7 số, từ 1 đến 49).', ex: '4 12 19 23 38 44 9' },
+    'Ontario 49': { k: 6, lo: 1, hi: 49, extra: 'bonus', hint: '6 số chính rồi số bonus (7 số, từ 1 đến 49).', ex: '3 14 28 39 40 42 26' },
+    'Daily Grand':{ k: 5, lo: 1, hi: 49, extra: 'gn',    hint: '5 số chính rồi Grand Number (từ 1 đến 7).', ex: '4 12 19 23 38 6' },
+    'Lottario':   { k: 6, lo: 1, hi: 45, extra: 'bonus', hint: '6 số chính rồi số bonus (7 số, từ 1 đến 45).', ex: '2 11 33 39 42 45 18' },
+    'Daily Keno': { k: 20, lo: 1, hi: 70, extra: null, ses: true, hint: '20 số khác nhau từ 1 đến 70.', ex: '4 10 11 15 17 21 28 29 33 39 46 48 51 53 54 58 59 61 66 69' },
+    'Pick 3':     { k: 3, lo: 0, hi: 9, extra: null, ses: true, digits: true, hint: '3 chữ số từ 0 đến 9, đúng thứ tự (có thể gõ liền: 935).', ex: '9 3 5' },
+    'Pick 4':     { k: 4, lo: 0, hi: 9, extra: null, ses: true, digits: true, hint: '4 chữ số từ 0 đến 9, đúng thứ tự (có thể gõ liền: 1234).', ex: '1 2 3 4' }
+  };
+  var st = { g: 'Lotto Max', s: 'mid', busy: false };
+  function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function msg(id, t, cls) { var e = $(id); e.textContent = t; e.className = 'msg' + (cls ? ' ' + cls : ''); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dm(d) { return d.split('-').reverse().join('/'); }
+
+  function utf8ToB64(s) { var b = new TextEncoder().encode(s), r = ''; for (var i = 0; i < b.length; i += 0x8000) r += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(r); }
+  function b64ToUtf8(b) { var r = atob(b.replace(/\s/g, '')), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return new TextDecoder().decode(a); }
+
+  function api(method, path, body) {
+    var tok = lsGet('qs.tok');
+    if (!tok) return Promise.reject({ code: 'notoken' });
+    return fetch('https://api.github.com' + path, { method: method, headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw { code: r.status, msg: j.message || '' }; return j; }); }, function () { throw { code: 'net' }; });
+  }
+  function errText(e) {
+    if (e.code === 'notoken') return 'Chưa có mã truy cập. Mở mục "Kết nối GitHub" ở trên để dán mã.';
+    if (e.code === 'net') return 'Không kết nối được GitHub. Kiểm tra mạng rồi thử lại.';
+    if (e.code === 401) return 'Mã truy cập sai hoặc đã hết hạn. Tạo mã mới và dán lại.';
+    if (e.code === 403 || e.code === 404) return 'Mã chưa có quyền ghi vào repo quay-so-feed. Mã cần quyền Contents: Read and write cho đúng repo này.';
+    if (e.code === 409 || e.code === 422) return 'File vừa được người khác sửa. Bấm lại để thử lần nữa.';
+    return 'Lỗi ' + e.code + (e.msg ? ': ' + e.msg : '');
+  }
+
+  /* Chèn một dòng vào đúng mục [game], ngay dưới dòng ">>> THEM KY MOI". Trả về nội dung mới hoặc ném lỗi. */
+  function insertLine(text, game, date, ses, line) {
+    var L = text.split('\n'), i = -1, k;
+    for (k = 0; k < L.length; k++) if (L[k].trim() === '[' + game + ']') { i = k; break; }
+    if (i < 0) throw { code: 'x', msg: 'Không thấy mục [' + game + '] trong draws.txt' };
+    var end = L.length;
+    for (k = i + 1; k < L.length; k++) if (/^\[.+\]$/.test(L[k].trim())) { end = k; break; }
+    var mk = -1;
+    for (k = i + 1; k < end; k++) {
+      if (L[k].indexOf('# >>>') === 0) mk = k;
+      var m = L[k].trim().match(/^(\d{4}-\d{2}-\d{2})(?:\s+(mid|eve))?\s/i);
+      if (m && m[1] === date && (!SPEC[game].ses || (m[2] || '').toLowerCase() === ses)) throw { code: 'dup', msg: 'Kỳ ' + dm(date) + (SPEC[game].ses ? (ses === 'mid' ? ' buổi trưa' : ' buổi tối') : '') + ' của ' + game + ' đã có trong file.' };
+    }
+    var pos = mk >= 0 ? mk + 1 : i + 1;
+    if (mk < 0) while (pos < end && /^#/.test(L[pos])) pos++;
+    L.splice(pos, 0, line);
+    return L.join('\n');
+  }
+
+  function parseNums() {
+    var sp = SPEC[st.g], raw = $('nums').value.trim(), t = raw.match(/\d+/g) || [];
+    if (sp.digits && t.length === 1 && t[0].length === sp.k) t = t[0].split('');
+    var n = t.map(Number), want = sp.k + (sp.extra ? 1 : 0);
+    if (n.length !== want) throw 'Cần đúng ' + want + ' số, bạn nhập ' + n.length + '.';
+    var main = n.slice(0, sp.k), ex = sp.extra ? n[sp.k] : null;
+    if (main.some(function (v) { return v < sp.lo || v > sp.hi; })) throw 'Số chính phải từ ' + sp.lo + ' đến ' + sp.hi + '.';
+    if (!sp.digits && new Set(main).size !== main.length) throw 'Các số chính không được trùng nhau.';
+    if (sp.extra === 'gn' && (ex < 1 || ex > 7)) throw 'Grand Number phải từ 1 đến 7.';
+    if (sp.extra === 'bonus' && (ex < sp.lo || ex > sp.hi || main.indexOf(ex) >= 0)) throw 'Số bonus phải từ ' + sp.lo + ' đến ' + sp.hi + ' và khác các số chính.';
+    if (st.g === 'Daily Keno') main = main.slice().sort(function (a, b) { return a - b; });
+    return main.concat(ex !== null ? [ex] : []);
+  }
+
+  function go() {
+    if (st.busy) return;
+    var date = $('date').value, nums, sp = SPEC[st.g], line, ses = sp.ses ? st.s : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { msg('msg', 'Chọn ngày quay.', 'err'); return; }
+    try { nums = parseNums(); } catch (e) { msg('msg', String(e), 'err'); return; }
+    line = date + ' ' + (ses ? ses + ' ' : '') + nums.join(' ');
+    st.busy = true; $('go').disabled = true; msg('msg', 'Đang đẩy lên GitHub...', '');
+    var attempt = function (n) {
+      return api('GET', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH + '?ref=' + BRANCH).then(function (f) {
+        var text = insertLine(b64ToUtf8(f.content), st.g, date, ses, line);
+        return api('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH, { message: 'Them ky ' + st.g + ' ' + date + (ses ? ' ' + ses : ''), content: utf8ToB64(text), sha: f.sha, branch: BRANCH });
+      }).catch(function (e) { if ((e.code === 409 || e.code === 422) && n < 2) return attempt(n + 1); throw e; });
+    };
+    attempt(0).then(function () {
+      msg('msg', 'Đã đẩy lên GitHub: ' + st.g + ' ngày ' + dm(date) + '.', 'ok');
+      $('nums').value = '';
+      var h = []; try { h = JSON.parse(lsGet('qs.hist') || '[]'); } catch (e) {}
+      h.unshift(st.g + ' ' + line); lsSet('qs.hist', JSON.stringify(h.slice(0, 8))); hist();
+    }).catch(function (e) { msg('msg', e.code === 'dup' ? e.msg : e.code === 'x' ? e.msg : errText(e), 'err'); })
+      .then(function () { st.busy = false; $('go').disabled = false; });
+  }
+  function hist() {
+    var h = []; try { h = JSON.parse(lsGet('qs.hist') || '[]'); } catch (e) {}
+    $('histbox').hidden = !h.length; $('hist').innerHTML = h.map(function (x) { return '<li>' + x.replace(/[<>&]/g, '') + '</li>'; }).join('');
+  }
+  function render() {
+    var sp = SPEC[st.g];
+    Array.prototype.forEach.call($('game').children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.g === st.g)); });
+    $('sesbox').hidden = !sp.ses; $('numhint').textContent = sp.hint; $('nums').placeholder = sp.ex; $('msg').textContent = '';
+  }
+  $('game').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; st.g = b.dataset.g; render(); });
+  $('ses').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; st.s = b.dataset.s; Array.prototype.forEach.call($('ses').children, function (x) { x.setAttribute('aria-pressed', String(x === b)); }); });
+  $('go').addEventListener('click', go);
+  $('nums').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+  $('tok-save').addEventListener('click', function () {
+    var t = $('tok').value.trim(); if (t) lsSet('qs.tok', t); $('tok').value = ''; check();
+  });
+  $('tok-del').addEventListener('click', function () { lsSet('qs.tok', ''); $('toksum').textContent = 'Kết nối GitHub'; msg('tok-msg', 'Đã xóa mã khỏi điện thoại.', ''); $('tokbox').open = true; });
+  function check() {
+    if (!lsGet('qs.tok')) { $('tokbox').open = true; msg('tok-msg', 'Chưa kết nối GitHub.', 'err'); return; }
+    msg('tok-msg', 'Đang kiểm tra...', '');
+    api('GET', '/repos/' + OWNER + '/' + REPO).then(function (r) {
+      if (r.permissions && r.permissions.push === false) { msg('tok-msg', 'Mã đọc được repo nhưng không có quyền ghi.', 'err'); $('tokbox').open = true; return; }
+      $('toksum').textContent = 'GitHub: đã kết nối'; $('tokbox').open = false; msg('tok-msg', 'Đã kết nối với ' + OWNER + '/' + REPO + '.', 'ok');
+    }).catch(function (e) { $('tokbox').open = true; msg('tok-msg', errText(e), 'err'); });
+  }
+  $('date').value = today(); render(); hist(); check();
+})();
+</script>
+</body>
+</html>
