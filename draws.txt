@@ -9,6 +9,16 @@
 #   Ngay luon viet dang NAM-THANG-NGAY (vi du 2026-11-24).
 # Cac game co 2 ky moi ngay (Keno, Pick 3, Pick 4): them mid (trua) hoac eve (toi).
 
+# ============================================================
+# O NHAP NHANH - go ngay o day, KHONG can keo xuong tim muc game
+# ============================================================
+# Moi dong: ten-game  ngay  [mid/eve]  cac so
+# Ten game viet tat duoc: max, 649, o49, dg, lottario, keno, p3, p4
+# Vi du:  max 2026-12-02 5 9 10 20 25 34 45 32
+#         dg 2026-12-02 4 12 19 23 38 6
+#         p3 2026-12-02 eve 9 3 5
+# >>> NHAP DONG MOI NGAY DUOI DONG NAY
+
 # ------------------------------------------------------------
 [Lotto Max]
 # Mau: ngay, 7 so chinh, roi so bonus (tong 8 so)
