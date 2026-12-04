@@ -1,9 +1,0 @@
-# O NHAP NHANH - moi dong 1 ky, go o ngay duoi day roi bam Commit changes.
-# Dang:  ten-game  ngay  [mid/eve]  cac so
-# Ten game viet tat duoc: max, 649, o49, dg, lottario, keno, p3, p4
-# Vi du:  max 2026-12-03 5 9 10 20 25 34 45 32        (7 so chinh + bonus)
-#         dg 2026-12-03 4 12 19 23 38 6               (5 so chinh + Grand Number)
-#         p3 2026-12-03 eve 9 3 5
-# Sau do nhan "cap nhat" trong Claude. Du lieu day du nam trong thu muc data/ (file .csv, mo bang Excel duoc).
-# >>> NHAP DONG MOI NGAY DUOI DONG NAY
-
